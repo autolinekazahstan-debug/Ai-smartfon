@@ -249,7 +249,7 @@ private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                         .background(Panel).border(1.dp, Color(0xFF382744), RoundedCornerShape(18.dp)).padding(15.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(owner?.emoji ?: "🤖", fontSize = 20.sp)
+                            AvatarTile(owner ?: agents.first(), 42, active = task.status == "В работе")
                             Spacer(Modifier.width(8.dp))
                             Text(owner?.name ?: task.agentId, color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
@@ -280,13 +280,20 @@ private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -
 }
 
 @Composable
-private fun AvatarTile(agent: Agent, size: Int) {
+private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false) {
     val transition = rememberInfiniteTransition(label = "avatar")
-    val pulse by transition.animateFloat(initialValue = 0.96f, targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathing")
+    val pulse by transition.animateFloat(initialValue = if (active) 0.93f else 0.96f, targetValue = if (active) 1.07f else 1.04f,
+        animationSpec = infiniteRepeatable(tween(if (active) 950 else 1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathing")
+    val halo by transition.animateFloat(initialValue = 0.16f, targetValue = if (active) 0.58f else 0.24f,
+        animationSpec = infiniteRepeatable(tween(if (active) 1100 else 1900), RepeatMode.Reverse), label = "halo")
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(36.dp))
         .background(Brush.linearGradient(listOf(agent.tint.copy(alpha = .95f), Color(0xFF653B9C), Color(0xFF241532))))
         .border(1.dp, Color(0x66E6C6FF), RoundedCornerShape(36.dp)), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(this.size.width / 2f, this.size.height * .43f)
+            drawCircle(Color.White.copy(alpha = halo), radius = this.size.minDimension * .43f, center = center, style = Stroke(width = (if (active) 2.2f else 1f).dp.toPx()))
+            if (active) drawCircle(agent.tint.copy(alpha = halo * .45f), radius = this.size.minDimension * (.36f + pulse * .025f), center = center, style = Stroke(width = 2.dp.toPx()))
+        }
         Canvas(Modifier.size((size * .82f * pulse).dp)) {
             val cx = this.size.width / 2f
             val cy = this.size.height * .43f
@@ -307,7 +314,7 @@ private fun AvatarTile(agent: Agent, size: Int) {
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).clip(CircleShape)
             .background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
-            Text("AI • ПЕРСОНАЖ", color = Color(0xFFB8FFDC), fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(if (active) "В ДИАЛОГЕ" else "AI • ПЕРСОНАЖ", color = if (active) Color.White else Color(0xFFB8FFDC), fontSize = 9.sp, letterSpacing = 1.sp)
         }
     }
 }
@@ -409,7 +416,7 @@ private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> 
         val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(agent.tint.copy(alpha = .2f)), contentAlignment = Alignment.Center) { Text(agent.emoji, fontSize = 23.sp) }
+            AvatarTile(agent, 46, active = messages.isNotEmpty())
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(agent.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
