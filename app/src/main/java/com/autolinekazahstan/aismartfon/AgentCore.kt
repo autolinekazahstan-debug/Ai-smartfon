@@ -121,3 +121,10 @@ object AgentWorkStatus {
     fun count(tasks: List<AgentTask>, agentId: String): Int =
         tasks.count { it.agentId == agentId }
 }
+
+/** Real UI presence states driven by Android speech callbacks, not decorative timers. */
+enum class AgentPresence(val label: String) {
+    IDLE("НА СВЯЗИ"),
+    LISTENING("СЛУШАЮ"),
+    SPEAKING("ГОВОРЮ")
+}
