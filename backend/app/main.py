@@ -194,6 +194,27 @@ async def orchestrate(request: AgentRunRequest) -> AgentRunResponse:
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "ai-agent-team-backend"}
 
+ 
+@app.get("/ready")
+async def readiness() -> dict[str, Any]:
+    """Report whether the service can accept real agent runs without exposing secrets."""
+    base_url = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
+    checks = {
+        "app_auth": bool(os.getenv("APP_API_TOKEN", "").strip())
+        or os.getenv("ALLOW_INSECURE_DEV", "").lower() == "true",
+        "model_provider": (
+            base_url.startswith("https://")
+            and bool(os.getenv("LLM_API_KEY", "").strip())
+            and bool(os.getenv("LLM_MODEL", "").strip())
+        ),
+    }
+    is_ready = all(checks.values())
+    return {
+        "status": "ready" if is_ready else "not_ready",
+        "service": "ai-agent-team-backend",
+        "checks": checks,
+    }
+
 
 @app.post("/v1/agent-runs", response_model=AgentRunResponse)
 async def create_agent_run(
