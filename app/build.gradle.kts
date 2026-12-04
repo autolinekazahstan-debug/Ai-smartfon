@@ -5,15 +5,15 @@ plugins {
 }
 
 android {
-    namespace = "com.autolinekazahstan.aismартфон"
+    namespace = "com.autolinekazahstan.aismartfon"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.autolinekazahstan.aismартфон"
+        applicationId = "com.autolinekazahstan.aismartfon"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildFeatures { compose = true }
@@ -28,6 +28,7 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
