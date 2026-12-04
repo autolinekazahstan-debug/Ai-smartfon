@@ -37,3 +37,40 @@ class AgentDirectorTest {
         assertEquals(listOf("director"), AgentDirector.route("Привет, как дела?"))
     }
 }
+
+
+class AgentWorkStatusTest {
+    private fun task(id: String, status: String) = AgentTask(
+        title = "Задача $id",
+        description = "Проверка статуса",
+        agentId = id,
+        status = status
+    )
+
+    @Test
+    fun reportsWorkingWhenAnyAssignedTaskIsInProgress() {
+        val tasks = listOf(task("designer", "В очереди"), task("designer", "В работе"))
+        assertEquals("В работе", AgentWorkStatus.label(tasks, "designer"))
+    }
+
+    @Test
+    fun reportsQueuedWhenNoTaskIsInProgress() {
+        assertEquals("Есть поручения", AgentWorkStatus.label(listOf(task("creator", "В очереди")), "creator"))
+    }
+
+    @Test
+    fun reportsCompletedWhenAllAssignedTasksAreDone() {
+        assertEquals("Завершил задачи", AgentWorkStatus.label(listOf(task("analyst", "Готово")), "analyst"))
+    }
+
+    @Test
+    fun reportsWaitingWhenAgentHasNoTasks() {
+        assertEquals("Ожидает поручение", AgentWorkStatus.label(emptyList(), "publisher"))
+    }
+
+    @Test
+    fun countsOnlyTasksAssignedToRequestedAgent() {
+        val tasks = listOf(task("designer", "Готово"), task("creator", "В очереди"), task("designer", "В работе"))
+        assertEquals(2, AgentWorkStatus.count(tasks, "designer"))
+    }
+}
