@@ -347,6 +347,45 @@ private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false) {
             drawCircle(Color(0xFF241532), radius = head * .075f, center = Offset(cx + head * .31f, cy - head * .02f))
             drawArc(Color(0xFF9B536D), 15f, 150f, false, Offset(cx - head * .25f, cy + head * .24f), androidx.compose.ui.geometry.Size(head * .5f, head * .32f), style = Stroke(width = head * .055f))
             drawCircle(Color(0x88FFFFFF), radius = head * .07f, center = Offset(cx - head * .55f, cy - head * .55f))
+            // Distinct visual signatures keep each specialist recognizable in the shared character style.
+            when (agent.id) {
+                "director" -> {
+                    drawCircle(Color(0xFFFFD77A), radius = head * .13f, center = Offset(cx, cy - head * .78f))
+                    drawCircle(Color(0xFFFFF0C2), radius = head * .055f, center = Offset(cx, cy - head * .78f))
+                }
+                "creator" -> {
+                    drawLine(Color(0xFFFFD0EC), Offset(cx + head * .68f, cy - head * .78f), Offset(cx + head * 1.12f, cy - head * .18f), head * .13f)
+                    drawCircle(Color(0xFFFFB4DE), radius = head * .09f, center = Offset(cx + head * 1.08f, cy - head * .16f))
+                }
+                "publisher" -> {
+                    drawArc(Color(0xFFE6D7FF), 205f, 130f, false,
+                        Offset(cx - head * 1.24f, cy - head * .55f),
+                        androidx.compose.ui.geometry.Size(head * 2.48f, head * 1.65f), style = Stroke(width = head * .12f))
+                    drawCircle(Color(0xFFE6D7FF), radius = head * .16f, center = Offset(cx + head * 1.02f, cy + head * .02f))
+                }
+                "researcher", "analyst" -> {
+                    val lensColor = if (agent.id == "analyst") Color(0xFFB8FFF0) else Color(0xFFFFD6A8)
+                    drawCircle(lensColor, head * .29f, Offset(cx - head * .31f, cy - head * .02f), style = Stroke(width = head * .065f))
+                    drawCircle(lensColor, head * .29f, Offset(cx + head * .31f, cy - head * .02f), style = Stroke(width = head * .065f))
+                    drawLine(lensColor, Offset(cx - head * .04f, cy - head * .02f), Offset(cx + head * .04f, cy - head * .02f), head * .055f)
+                }
+                "designer" -> {
+                    drawCircle(Color(0xFFFFE2A8), head * .12f, Offset(cx + head * .82f, cy - head * .55f))
+                    drawLine(Color(0xFFFFE2A8), Offset(cx + head * .82f, cy - head * .78f), Offset(cx + head * .82f, cy - head * .32f), head * .045f)
+                    drawLine(Color(0xFFFFE2A8), Offset(cx + head * .59f, cy - head * .55f), Offset(cx + head * 1.05f, cy - head * .55f), head * .045f)
+                }
+                "marketer" -> {
+                    drawArc(Color(0xFFFFE0A3), 210f, 115f, false,
+                        Offset(cx - head * 1.08f, cy - head * 1.18f),
+                        androidx.compose.ui.geometry.Size(head * 2.16f, head * 1.7f), style = Stroke(width = head * .11f))
+                }
+                "developer" -> {
+                    drawArc(Color(0xFFB8C8FF), 205f, 135f, false,
+                        Offset(cx - head * 1.25f, cy - head * .5f),
+                        androidx.compose.ui.geometry.Size(head * 2.5f, head * 1.7f), style = Stroke(width = head * .13f))
+                    drawLine(Color(0xFFB8C8FF), Offset(cx + head * 1.08f, cy + head * .12f), Offset(cx + head * .55f, cy + head * .34f), head * .055f)
+                }
+            }
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).clip(CircleShape)
             .background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
