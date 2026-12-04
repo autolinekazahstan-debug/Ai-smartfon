@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import hmac
 import os
+import time
+from collections import deque
 from typing import Any
 
 import httpx
@@ -22,6 +24,10 @@ AGENT_ROLES = {
 }
 ALLOWED_AGENTS = set(AGENT_ROLES) | {"director"}
 MAX_PROMPT_LENGTH = 12_000
+RATE_LIMIT_MAX_REQUESTS = 10
+RATE_LIMIT_WINDOW_SECONDS = 60
+_request_timestamps: deque[float] = deque()
+_rate_limit_lock = asyncio.Lock()
 
 
 class AgentRunRequest(BaseModel):
@@ -112,6 +118,22 @@ async def call_model(messages: list[dict[str, str]]) -> str:
         raise HTTPException(status_code=502, detail=f"Model provider returned HTTP {exc.response.status_code}") from exc
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Invalid response from model provider") from exc
+
+
+async def enforce_rate_limit() -> None:
+    """Small single-instance MVP guard; use a shared store for multi-instance deployments."""
+    now = time.monotonic()
+    async with _rate_limit_lock:
+        while _request_timestamps and now - _request_timestamps[0] >= RATE_LIMIT_WINDOW_SECONDS:
+            _request_timestamps.popleft()
+        if len(_request_timestamps) >= RATE_LIMIT_MAX_REQUESTS:
+            retry_after = max(1, int(RATE_LIMIT_WINDOW_SECONDS - (now - _request_timestamps[0])))
+            raise HTTPException(
+                status_code=429,
+                detail="Слишком много запросов. Попробуйте немного позже.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        _request_timestamps.append(now)
 
 
 async def orchestrate(request: AgentRunRequest) -> AgentRunResponse:
@@ -220,5 +242,6 @@ async def readiness() -> dict[str, Any]:
 async def create_agent_run(
     request: AgentRunRequest,
     _: None = Depends(authenticate),
+    __: None = Depends(enforce_rate_limit),
 ) -> AgentRunResponse:
     return await orchestrate(request)
