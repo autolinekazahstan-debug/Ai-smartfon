@@ -64,3 +64,32 @@ async def test_orchestration_calls_director_specialists_and_synthesizer(monkeypa
     assert result.summary == "Ответ 4"
     assert len(result.artifacts) == 2
     assert len(calls) == 4  # director plan + two specialists + director synthesis
+
+ 
+def test_readiness_reports_missing_provider_without_leaking_secrets(monkeypatch):
+    monkeypatch.setenv("APP_API_TOKEN", "private-app-token")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "not_ready"
+    assert body["checks"] == {"app_auth": True, "model_provider": False}
+    assert "private-app-token" not in response.text
+
+
+def test_readiness_reports_ready_when_required_settings_exist(monkeypatch):
+    monkeypatch.setenv("APP_API_TOKEN", "private-app-token")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("LLM_API_KEY", "private-provider-key")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["checks"] == {"app_auth": True, "model_provider": True}
+    assert "private-provider-key" not in response.text
