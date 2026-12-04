@@ -18,7 +18,8 @@ data class AgentMessage(
     val id: String = UUID.randomUUID().toString(),
     val fromUser: Boolean,
     val text: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val assignedAgentIds: List<String> = emptyList()
 )
 
 /**
@@ -34,7 +35,7 @@ class AgentMemory(context: Context) {
         val json = JSONArray()
         all.takeLast(250).forEach {
             json.put(JSONObject().put("id", it.id).put("user", it.fromUser)
-                .put("text", it.text).put("createdAt", it.createdAt))
+                .put("text", it.text).put("createdAt", it.createdAt).put("assignedAgentIds", JSONArray().apply { it.assignedAgentIds.forEach { id -> put(id) } }))
         }
         prefs.edit().putString("messages_$agentId", json.toString()).apply()
     }
@@ -46,7 +47,7 @@ class AgentMemory(context: Context) {
             (0 until json.length()).map { i ->
                 val item = json.getJSONObject(i)
                 AgentMessage(item.optString("id"), item.optBoolean("user"),
-                    item.optString("text"), item.optLong("createdAt"))
+                    item.optString("text"), item.optLong("createdAt"), item.optJSONArray("assignedAgentIds")?.let { ids -> (0 until ids.length()).map { index -> ids.optString(index) } } ?: emptyList())
             }
         }.getOrDefault(emptyList())
     }
