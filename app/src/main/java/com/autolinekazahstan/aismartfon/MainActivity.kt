@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.util.UUID
 
 private val Night = Color(0xFF090711)
 private val Panel = Color(0xFF171222)
@@ -113,6 +116,13 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
     var taskRevision by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val memory = remember { AgentMemory(context) }
+    val backendStore = remember { AgentBackendSettingsStore(context) }
+    var backendConfig by remember { mutableStateOf(runCatching { backendStore.load() }.getOrDefault(AgentBackendConfig())) }
+    var backendStatus by remember { mutableStateOf(if (backendConfig.isUsable()) "Сервер настроен" else "Локальный режим") }
+    var backendBusy by remember { mutableStateOf(false) }
+    val conversationId = remember { UUID.randomUUID().toString() }
+    val backendClient = remember(backendConfig) { if (backendConfig.isUsable()) AgentBackendClient(backendConfig) else null }
+    DisposableEffect(backendClient) { onDispose { backendClient?.close() } }
     val savedTasks = remember(taskRevision) { memory.readTasks() }
     LaunchedEffect(selected.id) {
         messages = memory.readMessages(selected.id).map { ChatMessage(it.fromUser, it.text, it.assignedAgentIds) }
@@ -134,9 +144,36 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
         Column(Modifier.fillMaxSize().background(Night)) {
             when (screen) {
                 "profile" -> ProfileScreen(selected, savedTasks, { screen = "home" }, { screen = "chat" })
-                "chat" -> ChatScreen(selected, agents, messages, agentPresence, { screen = "home" }, onSpeak, Modifier.weight(1f))
+                "chat" -> ChatScreen(selected, agents, messages, agentPresence, backendStatus, { screen = "home" }, { screen = "backend" }, onSpeak, Modifier.weight(1f))
                 "tasks" -> TaskScreen(savedTasks, agents, { screen = "home" }, { taskId, status -> memory.updateTaskStatus(taskId, status); taskRevision++ })
-                else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
+                "backend" -> BackendSettingsScreen(
+                    initial = backendConfig, status = backendStatus, onBack = { screen = "home" },
+                    onSave = { config ->
+                        backendStore.save(config)
+                        backendConfig = config
+                        backendStatus = if (config.isUsable()) "Сервер настроен, соединение не проверено" else "Локальный режим"
+                        screen = "home"
+                    },
+                    onCheck = { config ->
+                        backendStore.save(config)
+                        backendConfig = config
+                        if (!config.isUsable()) backendStatus = "Проверь HTTPS-адрес и токен доступа"
+                        else {
+                            backendStatus = "Проверяю сервер…"
+                            val checker = AgentBackendClient(config)
+                            checker.checkHealth { result ->
+                                Handler(Looper.getMainLooper()).post {
+                                    backendStatus = result.fold(
+                                        onSuccess = { if (it) "Сервер доступен" else "Ответ сервера не подтверждён" },
+                                        onFailure = { "Ошибка соединения: ${it.message ?: "неизвестная ошибка"}" }
+                                    )
+                                    checker.close()
+                                }
+                            }
+                        }
+                    }
+                )
+                else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" }, { screen = "backend" })
             }
             if (screen == "chat") {
                 PromptBar(prompt, { prompt = it }, agentPresence == AgentPresence.LISTENING, {
@@ -146,19 +183,48 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
                     } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }, {
                     val text = prompt.trim()
-                    if (text.isNotEmpty()) {
-                        memory.saveMessage(selected.id, AgentMessage(fromUser = true, text = text))
+                    if (text.isNotEmpty() && !backendBusy) {
                         val routed = if (selected.id == "director") AgentDirector.route(text) else listOf(selected.id)
-                        val routedNames = routed.joinToString(", ") { id -> agents.firstOrNull { it.id == id }?.name ?: "Ассистент" }
-                        val reply = if (selected.id == "director") {
-                            "Директор распределил поручение: $routedNames. Локальная маршрутизация работает. Для генерации и реального выполнения подключается защищённый ИИ-сервер."
-                        } else {
-                            "Поручение передано специалисту «" + selected.name + "». Локальная память сохранит диалог; генерация результата появится после подключения ИИ-сервера."
-                        }
-                        memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
-                        routed.forEach { id -> memory.saveTask(AgentTask(title = text.take(80), description = text, agentId = id)) }
-                        messages = messages + ChatMessage(true, text) + ChatMessage(false, reply, routed)
+                        memory.saveMessage(selected.id, AgentMessage(fromUser = true, text = text))
+                        messages = messages + ChatMessage(true, text)
                         prompt = ""
+                        if (backendConfig.isUsable() && backendClient != null) {
+                            backendBusy = true
+                            backendStatus = "Выполняю поручение через ИИ-сервер…"
+                            messages = messages + ChatMessage(false, "Директор распределяет задачу между специалистами…", routed)
+                            backendClient.run(AgentRunRequest(text, routed, conversationId)) { result ->
+                                Handler(Looper.getMainLooper()).post {
+                                    backendBusy = false
+                                    result.fold(
+                                        onSuccess = { response ->
+                                            val details = response.artifacts.joinToString("\n\n") { item -> "${item.title}\n${item.description}" }
+                                            val reply = if (details.isBlank()) response.summary else response.summary + "\n\n" + details
+                                            memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
+                                            routed.forEach { id -> memory.saveTask(AgentTask(title = text.take(80), description = text, agentId = id)) }
+                                            messages = messages.dropLast(1) + ChatMessage(false, reply, routed)
+                                            backendStatus = "Сервер доступен • ответ получен"
+                                            taskRevision++
+                                        },
+                                        onFailure = { error ->
+                                            val reply = "Сервер не выполнил поручение: ${error.message ?: "ошибка соединения"}. Задача не считается выполненной. Проверь настройки подключения."
+                                            memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
+                                            messages = messages.dropLast(1) + ChatMessage(false, reply, routed)
+                                            backendStatus = "Ошибка сервера • локальный режим"
+                                        }
+                                    )
+                                }
+                            }
+                        } else {
+                            val names = routed.joinToString(", ") { id -> agents.firstOrNull { it.id == id }?.name ?: "Ассистент" }
+                            val reply = if (selected.id == "director") {
+                                "Директор распределил поручение: $names. Сейчас работает локальная маршрутизация. Для ответа настоящих ИИ-моделей подключи HTTPS-сервер в настройках."
+                            } else {
+                                "Поручение записано для специалиста «${selected.name}». Сейчас доступен локальный режим: удалённый ИИ-сервер не настроен."
+                            }
+                            memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
+                            routed.forEach { id -> memory.saveTask(AgentTask(title = text.take(80), description = text, agentId = id)) }
+                            messages = messages + ChatMessage(false, reply, routed)
+                        }
                     }
                 })
             }
@@ -176,9 +242,9 @@ private fun launchRussianSpeech(launcher: androidx.activity.result.ActivityResul
 }
 
 @Composable
-private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) -> Unit, onDirector: () -> Unit, onTasks: () -> Unit) {
+private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) -> Unit, onDirector: () -> Unit, onTasks: () -> Unit, onSettings: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 22.dp)) {
-        item { HeroHeader(selected) }
+        item { HeroHeader(selected, onSettings) }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
                 .clip(RoundedCornerShape(18.dp)).background(Color(0xFF21172D))
@@ -231,7 +297,7 @@ private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) ->
 }
 
 @Composable
-private fun HeroHeader(active: Agent) {
+private fun HeroHeader(active: Agent, onSettings: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(430.dp)
             .background(Brush.verticalGradient(listOf(Color(0xFF6B348A), Color(0xFF321D48), Night)))
@@ -248,6 +314,7 @@ private fun HeroHeader(active: Agent) {
                     Text("AI AGENT TEAM", color = Color(0xFFE4C9FF), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                     Text("Твоя команда ИИ", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                 }
+                IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Настройки сервера", tint = Pink) }
                 Surface(color = Color(0x3324D58B), shape = CircleShape) {
                     Text("КОМАНДА", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
                 }
@@ -745,7 +812,55 @@ private fun ProfileCapability(label: String, value: String) {
 }
 
 @Composable
-private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMessage>, agentPresence: AgentPresence, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun BackendSettingsScreen(
+    initial: AgentBackendConfig,
+    status: String,
+    onBack: () -> Unit,
+    onSave: (AgentBackendConfig) -> Unit,
+    onCheck: (AgentBackendConfig) -> Unit
+) {
+    var url by remember(initial) { mutableStateOf(initial.baseUrl) }
+    var token by remember(initial) { mutableStateOf(initial.accessToken) }
+    var enabled by remember(initial) { mutableStateOf(initial.enabled) }
+    Column(Modifier.fillMaxSize().background(Night).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+            Text("Подключение ИИ-сервера", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Укажи HTTPS-адрес backend и отдельный токен доступа приложения. Ключ Groq или другого ИИ-провайдера сюда вводить нельзя: он хранится только на сервере.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("HTTPS-адрес сервера") }, placeholder = { Text("https://your-server.example.com") },
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF493957), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(value = token, onValueChange = { token = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Токен доступа приложения") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF493957), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Использовать удалённый сервер", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Если выключено, приложение остаётся в локальном режиме", color = Muted, fontSize = 11.sp)
+            }
+            Switch(checked = enabled, onCheckedChange = { enabled = it })
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Состояние: $status", color = if (status.contains("доступен")) Green else Pink, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = { onCheck(AgentBackendConfig(url, enabled, token)) },
+            enabled = enabled && url.isNotBlank() && token.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Violet)) { Text("Проверить соединение") }
+        Spacer(Modifier.height(9.dp))
+        OutlinedButton(onClick = { onSave(AgentBackendConfig(url, enabled, token)) }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить настройки") }
+        Spacer(Modifier.height(12.dp))
+        Text("Токен хранится в зашифрованном хранилище Android Keystore. Передача идёт только по HTTPS.", color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMessage>, agentPresence: AgentPresence, backendStatus: String, onBack: () -> Unit, onSettings: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(Night)) {
         val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -758,12 +873,14 @@ private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMes
                     when (agentPresence) {
                         AgentPresence.LISTENING -> "Слушаю голосовую команду…"
                         AgentPresence.SPEAKING -> "Говорю…"
-                        AgentPresence.IDLE -> "Готов к поручению • локальный прототип"
+                        AgentPresence.IDLE -> backendStatus
                     },
                     color = if (agentPresence == AgentPresence.IDLE) Muted else Pink,
-                    fontSize = 10.sp
+                    fontSize = 10.sp,
+                    maxLines = 1
                 )
             }
+            IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Настройки сервера", tint = Pink) }
             IconButton(onClick = { onSpeak("Привет. Я " + agent.name + ". " + agent.description) }) { Icon(Icons.Default.VolumeUp, null, tint = Pink) }
             IconButton(onClick = { TelegramBridge.shareText(context, messages.joinToString("\n") { (if (it.fromUser) "Вы: " else agent.name + ": ") + it.text }) }) {
                 Icon(Icons.Default.Share, "Поделиться", tint = Pink)
