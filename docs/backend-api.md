@@ -16,7 +16,7 @@ The Android application must never contain provider API keys.
 
 `POST /v1/agent-runs`
 
-Transport: HTTPS only. The Android client sends JSON and expects JSON. The first client implementation uses a 15-second connection timeout and a 60-second response timeout.
+Transport: HTTPS only. The Android client sends JSON and expects JSON. The Android client uses a 15-second connection timeout and a 300-second response timeout to allow director planning, parallel specialist calls, and final synthesis.
 
 ### Request
 
@@ -46,6 +46,8 @@ Transport: HTTPS only. The Android client sends JSON and expects JSON. The first
 ```
 
 Artifact URLs are optional. If present, the Android client accepts HTTPS URLs only. Publishing or sending messages must require a separate explicit user-approved action; a task response must not silently publish content.
+
+`GET /ready` reports whether app authentication and the model provider are configured. It returns only boolean readiness checks and never exposes secret values. A healthy process (`/health`) is not necessarily ready to execute model-backed tasks (`/ready`).
 
 ## Error responses
 
