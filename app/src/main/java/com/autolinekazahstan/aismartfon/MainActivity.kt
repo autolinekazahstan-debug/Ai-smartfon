@@ -93,7 +93,7 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
         Column(Modifier.fillMaxSize().background(Night)) {
             when (screen) {
                 "profile" -> ProfileScreen(selected, { screen = "home" }, { screen = "chat" })
-                "chat" -> ChatScreen(selected, messages, { screen = "home" }, onSpeak)
+                "chat" -> ChatScreen(selected, messages, { screen = "home" }, onSpeak, Modifier.weight(1f))
                 "tasks" -> TaskScreen(memory.readTasks(), agents, { screen = "home" })
                 else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
             }
@@ -325,8 +325,8 @@ private fun ProfileScreen(agent: Agent, onBack: () -> Unit, onChat: () -> Unit) 
 }
 
 @Composable
-private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> Unit, onSpeak: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().background(Night)) {
+private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().background(Night)) {
         val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
