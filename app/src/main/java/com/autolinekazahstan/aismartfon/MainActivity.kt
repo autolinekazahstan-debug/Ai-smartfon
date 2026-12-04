@@ -94,7 +94,8 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
             when (screen) {
                 "profile" -> ProfileScreen(selected, { screen = "home" }, { screen = "chat" })
                 "chat" -> ChatScreen(selected, messages, { screen = "home" }, onSpeak)
-                else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" })
+                "tasks" -> TaskScreen(memory.readTasks(), agents, { screen = "home" })
+                else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
             }
             if (screen == "chat") {
                 PromptBar(prompt, { prompt = it }, {
@@ -132,11 +133,25 @@ private fun launchRussianSpeech(launcher: androidx.activity.result.ActivityResul
 }
 
 @Composable
-private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) -> Unit, onDirector: () -> Unit) {
+private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) -> Unit, onDirector: () -> Unit, onTasks: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 22.dp)) {
         item { HeroHeader(selected) }
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(18.dp)).background(Color(0xFF21172D))
+                .border(1.dp, Color(0x665D3A79), RoundedCornerShape(18.dp))
+                .clickable(onClick = onTasks).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Assignment, null, tint = Pink, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Центр задач", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("История поручений и назначенные специалисты", color = Muted, fontSize = 10.sp)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = Pink)
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Команда специалистов", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("Выбери персонажа, чтобы открыть его кабинет", color = Muted, fontSize = 12.sp)
@@ -189,6 +204,50 @@ private fun HeroHeader(active: Agent) {
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(3) { Box(Modifier.size(if (it == 0) 18.dp else 5.dp, 5.dp).clip(CircleShape).background(if (it == 0) Pink else Color(0xFF776283))) }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Night)) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+            Column {
+                Text("Центр задач", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("${tasks.size} сохранённых поручений", color = Muted, fontSize = 10.sp)
+            }
+        }
+        if (tasks.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.Default.Assignment, null, tint = Violet, modifier = Modifier.size(54.dp))
+                Spacer(Modifier.height(14.dp))
+                Text("Пока нет поручений", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Когда директор или специалист получит задачу, она появится здесь.", color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(tasks.reversed()) { task ->
+                    val owner = agents.firstOrNull { it.id == task.agentId }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Panel).border(1.dp, Color(0xFF382744), RoundedCornerShape(18.dp)).padding(15.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(owner?.emoji ?: "🤖", fontSize = 20.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(owner?.name ?: task.agentId, color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(task.status, color = Green, fontSize = 10.sp)
+                        }
+                        Spacer(Modifier.height(9.dp))
+                        Text(task.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        if (task.description != task.title) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(task.description, color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
             }
         }
     }
