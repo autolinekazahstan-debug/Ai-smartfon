@@ -64,7 +64,7 @@ Suggested meanings:
 1. Require HTTPS and authenticated user sessions before exposing this endpoint publicly.
 2. Keep model-provider keys and Telegram bot tokens server-side, in a secret manager or protected environment.
 3. Validate prompt size, agent IDs and conversation ownership.
-4. Apply per-user rate limits and request timeouts.
+4. Apply per-user rate limits and request timeouts. The current MVP applies a process-wide limit of 10 agent runs per 60 seconds; it is a single-instance guard, not a substitute for per-user quotas or a shared limiter in multi-instance production.
 5. Treat model output and artifact links as untrusted data.
 6. Do not execute code, publish content, send Telegram messages or spend money without a separate permission check and explicit confirmation.
 7. Do not log raw access tokens or provider credentials.
