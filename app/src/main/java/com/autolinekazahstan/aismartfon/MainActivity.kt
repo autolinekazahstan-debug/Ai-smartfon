@@ -316,12 +316,12 @@ private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -
 }
 
 @Composable
-private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false) {
+private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false, stateLabel: String = if (active) "В РАБОТЕ" else "ГОТОВ") {
     val transition = rememberInfiniteTransition(label = "avatar")
     val pulse by transition.animateFloat(initialValue = if (active) 0.93f else 0.96f, targetValue = if (active) 1.07f else 1.04f,
         animationSpec = infiniteRepeatable(tween(if (active) 950 else 1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathing")
-    val halo by transition.animateFloat(initialValue = 0.16f, targetValue = if (active) 0.58f else 0.24f,
-        animationSpec = infiniteRepeatable(tween(if (active) 1100 else 1900), RepeatMode.Reverse), label = "halo")
+    val halo by transition.animateFloat(initialValue = 0.16f, targetValue = if (stateLabel == "СЛУШАЮ") 0.82f else if (active) 0.58f else 0.24f,
+        animationSpec = infiniteRepeatable(tween(if (stateLabel == "СЛУШАЮ") 520 else if (active) 850 else 1900), RepeatMode.Reverse), label = "halo")
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(36.dp))
         .background(Brush.linearGradient(listOf(agent.tint.copy(alpha = .95f), Color(0xFF653B9C), Color(0xFF241532))))
         .border(1.dp, Color(0x66E6C6FF), RoundedCornerShape(36.dp)), contentAlignment = Alignment.Center) {
@@ -389,7 +389,7 @@ private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false) {
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).clip(CircleShape)
             .background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
-            Text(if (active) "В ДИАЛОГЕ" else "AI • ПЕРСОНАЖ", color = if (active) Color.White else Color(0xFFB8FFDC), fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(stateLabel, color = if (stateLabel == "СЛУШАЮ") Color(0xFFFFD4EA) else if (active) Color.White else Color(0xFFB8FFDC), fontSize = 9.sp, letterSpacing = 1.sp)
         }
     }
 }
@@ -493,7 +493,7 @@ private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMes
         val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-            AvatarTile(agent, 46, active = messages.isNotEmpty())
+            AvatarTile(agent, 46, active = messages.isNotEmpty(), stateLabel = if (voiceListening) "СЛУШАЮ" else if (messages.lastOrNull()?.fromUser == true) "ПОРУЧЕНИЕ" else "НА СВЯЗИ")
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(agent.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
