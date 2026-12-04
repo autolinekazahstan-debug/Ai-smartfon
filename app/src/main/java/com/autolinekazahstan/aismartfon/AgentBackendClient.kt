@@ -131,6 +131,6 @@ class AgentBackendClient(
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 15_000
-        const val READ_TIMEOUT_MS = 60_000
+        const val READ_TIMEOUT_MS = 240_000
     }
 }
