@@ -345,7 +345,6 @@ private fun AgentCarousel(
                     alpha = 1f - (distance * 0.22f)
                     cameraDistance = 22f * density
                     shadowElevation = (1f - distance) * 26f
-                    translationZ = (1f - distance) * 18f
                 },
                 active = selected.id == agent.id,
                 onClick = { onOpen(agent) }
