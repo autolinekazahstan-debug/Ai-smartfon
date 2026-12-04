@@ -101,3 +101,23 @@ object AgentDirector {
         return routes.toList()
     }
 }
+
+
+/**
+ * Derives a specialist's visible workload state from locally saved tasks.
+ * This describes task bookkeeping only; it does not imply that an AI worker is executing.
+ */
+object AgentWorkStatus {
+    fun label(tasks: List<AgentTask>, agentId: String): String {
+        val assigned = tasks.filter { it.agentId == agentId }
+        return when {
+            assigned.any { it.status == "В работе" } -> "В работе"
+            assigned.any { it.status == "В очереди" } -> "Есть поручения"
+            assigned.any { it.status == "Готово" } -> "Завершил задачи"
+            else -> "Ожидает поручение"
+        }
+    }
+
+    fun count(tasks: List<AgentTask>, agentId: String): Int =
+        tasks.count { it.agentId == agentId }
+}
