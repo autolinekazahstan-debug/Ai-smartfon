@@ -539,9 +539,18 @@ private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false, stateLa
                 androidx.compose.ui.geometry.Size(faceW * .15f, faceH * .09f))
             drawLine(Color(0x668B5D53), androidx.compose.ui.geometry.Offset(cx, eyeY + faceH * .06f),
                 androidx.compose.ui.geometry.Offset(cx - faceW * .035f, eyeY + faceH * .22f), unit * .009f)
-            drawArc(Color(0xFF9D5269), 15f, 150f, false,
-                androidx.compose.ui.geometry.Offset(cx - faceW * .2f, headY + faceH * 1.22f),
-                androidx.compose.ui.geometry.Size(faceW * .4f, faceH * .19f), style = Stroke(width = unit * .012f))
+            if (stateLabel == "ГОВОРЮ") {
+                drawOval(Color(0xFF8D3E58),
+                    androidx.compose.ui.geometry.Offset(cx - faceW * .17f, headY + faceH * 1.22f),
+                    androidx.compose.ui.geometry.Size(faceW * .34f, faceH * (.055f + pulse * .12f)))
+                drawOval(Color(0xFFFFB1C9).copy(alpha = .7f),
+                    androidx.compose.ui.geometry.Offset(cx - faceW * .09f, headY + faceH * 1.25f),
+                    androidx.compose.ui.geometry.Size(faceW * .18f, faceH * .025f))
+            } else {
+                drawArc(Color(0xFF9D5269), 15f, 150f, false,
+                    androidx.compose.ui.geometry.Offset(cx - faceW * .2f, headY + faceH * 1.22f),
+                    androidx.compose.ui.geometry.Size(faceW * .4f, faceH * .19f), style = Stroke(width = unit * .012f))
+            }
             // Role-specific accessories and uniform details
             when (agent.id) {
                 "researcher", "analyst" -> {
