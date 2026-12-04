@@ -75,6 +75,7 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     var selected by remember { mutableStateOf(agents.first()) }
     var screen by remember { mutableStateOf("home") }
     var prompt by remember { mutableStateOf("") }
+    var voiceListening by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var taskRevision by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -85,25 +86,31 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        voiceListening = false
         val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!recognized.isNullOrBlank()) prompt = recognized
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchRussianSpeech(speechLauncher)
+        if (granted) {
+            voiceListening = true
+            launchRussianSpeech(speechLauncher)
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Violet, onBackground = Color.White, onSurface = Color.White)) {
         Column(Modifier.fillMaxSize().background(Night)) {
             when (screen) {
                 "profile" -> ProfileScreen(selected, { screen = "home" }, { screen = "chat" })
-                "chat" -> ChatScreen(selected, agents, messages, { screen = "home" }, onSpeak, Modifier.weight(1f))
+                "chat" -> ChatScreen(selected, agents, messages, voiceListening, { screen = "home" }, onSpeak, Modifier.weight(1f))
                 "tasks" -> TaskScreen(savedTasks, agents, { screen = "home" }, { taskId, status -> memory.updateTaskStatus(taskId, status); taskRevision++ })
                 else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
             }
             if (screen == "chat") {
-                PromptBar(prompt, { prompt = it }, {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchRussianSpeech(speechLauncher)
-                    else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                PromptBar(prompt, { prompt = it }, voiceListening, {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        voiceListening = true
+                        launchRussianSpeech(speechLauncher)
+                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }, {
                     val text = prompt.trim()
                     if (text.isNotEmpty()) {
@@ -412,7 +419,7 @@ private fun ProfileCapability(label: String, value: String) {
 }
 
 @Composable
-private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMessage>, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMessage>, voiceListening: Boolean, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(Night)) {
         val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -421,7 +428,11 @@ private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMes
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(agent.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("Локальный прототип • ИИ ещё не подключён", color = Muted, fontSize = 10.sp)
+                Text(
+                    if (voiceListening) "Слушаю голосовую команду…" else "Готов к поручению • локальный прототип",
+                    color = if (voiceListening) Pink else Muted,
+                    fontSize = 10.sp
+                )
             }
             IconButton(onClick = { onSpeak("Привет. Я " + agent.name + ". " + agent.description) }) { Icon(Icons.Default.VolumeUp, null, tint = Pink) }
             IconButton(onClick = { TelegramBridge.shareText(context, messages.joinToString("\n") { (if (it.fromUser) "Вы: " else agent.name + ": ") + it.text }) }) {
@@ -487,14 +498,15 @@ private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMes
 }
 
 @Composable
-private fun PromptBar(value: String, onValue: (String) -> Unit, onVoice: () -> Unit, onSend: () -> Unit) {
+private fun PromptBar(value: String, onValue: (String) -> Unit, isListening: Boolean, onVoice: () -> Unit, onSend: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Color(0xFF100C18)).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.weight(1f),
             placeholder = { Text("Поставить задачу...", color = Muted, fontSize = 13.sp) },
             shape = RoundedCornerShape(24.dp), singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF493957), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
         Spacer(Modifier.width(7.dp))
-        IconButton(onClick = onVoice, modifier = Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Violet)))) {
+        IconButton(onClick = onVoice, modifier = Modifier.size(48.dp).clip(CircleShape)
+            .background(if (isListening) Color(0xFFE14F83) else Brush.linearGradient(listOf(Pink, Violet)))) {
             Icon(Icons.Default.Mic, "Голосовой ввод", tint = Color.White)
         }
         Spacer(Modifier.width(3.dp))
