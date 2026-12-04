@@ -120,7 +120,7 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
     var backendConfig by remember { mutableStateOf(runCatching { backendStore.load() }.getOrDefault(AgentBackendConfig())) }
     var backendStatus by remember { mutableStateOf(if (backendConfig.isUsable()) "Сервер настроен" else "Локальный режим") }
     var backendBusy by remember { mutableStateOf(false) }
-    val conversationId = remember { UUID.randomUUID().toString() }
+    val conversationId = remember(selected.id) { UUID.randomUUID().toString() }
     val backendClient = remember(backendConfig) { if (backendConfig.isUsable()) AgentBackendClient(backendConfig) else null }
     DisposableEffect(backendClient) { onDispose { backendClient?.close() } }
     val savedTasks = remember(taskRevision) { memory.readTasks() }
@@ -184,31 +184,40 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
                 }, {
                     val text = prompt.trim()
                     if (text.isNotEmpty() && !backendBusy) {
-                        val routed = if (selected.id == "director") AgentDirector.route(text) else listOf(selected.id)
-                        memory.saveMessage(selected.id, AgentMessage(fromUser = true, text = text))
+                        // Capture the destination before the asynchronous request starts.
+                        // The user may navigate to another specialist while the server is working.
+                        val targetAgent = selected
+                        val targetAgentId = targetAgent.id
+                        val requestConversationId = conversationId
+                        val routed = if (targetAgentId == "director") AgentDirector.route(text) else listOf(targetAgentId)
+                        memory.saveMessage(targetAgentId, AgentMessage(fromUser = true, text = text))
                         messages = messages + ChatMessage(true, text)
                         prompt = ""
                         if (backendConfig.isUsable() && backendClient != null) {
                             backendBusy = true
                             backendStatus = "Выполняю поручение через ИИ-сервер…"
                             messages = messages + ChatMessage(false, "Директор распределяет задачу между специалистами…", routed)
-                            backendClient.run(AgentRunRequest(text, routed, conversationId)) { result ->
+                            backendClient.run(AgentRunRequest(text, routed, requestConversationId)) { result ->
                                 Handler(Looper.getMainLooper()).post {
                                     backendBusy = false
                                     result.fold(
                                         onSuccess = { response ->
                                             val details = response.artifacts.joinToString("\n\n") { item -> "${item.title}\n${item.description}" }
                                             val reply = if (details.isBlank()) response.summary else response.summary + "\n\n" + details
-                                            memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
+                                            memory.saveMessage(targetAgentId, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
                                             routed.forEach { id -> memory.saveTask(AgentTask(title = text.take(80), description = text, agentId = id)) }
-                                            messages = messages.dropLast(1) + ChatMessage(false, reply, routed)
+                                            if (selected.id == targetAgentId) {
+                                                messages = memory.readMessages(targetAgentId).map { ChatMessage(it.fromUser, it.text, it.assignedAgentIds) }
+                                            }
                                             backendStatus = "Сервер доступен • ответ получен"
                                             taskRevision++
                                         },
                                         onFailure = { error ->
                                             val reply = "Сервер не выполнил поручение: ${error.message ?: "ошибка соединения"}. Задача не считается выполненной. Проверь настройки подключения."
-                                            memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
-                                            messages = messages.dropLast(1) + ChatMessage(false, reply, routed)
+                                            memory.saveMessage(targetAgentId, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
+                                            if (selected.id == targetAgentId) {
+                                                messages = memory.readMessages(targetAgentId).map { ChatMessage(it.fromUser, it.text, it.assignedAgentIds) }
+                                            }
                                             backendStatus = "Ошибка сервера • локальный режим"
                                         }
                                     )
@@ -216,12 +225,12 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
                             }
                         } else {
                             val names = routed.joinToString(", ") { id -> agents.firstOrNull { it.id == id }?.name ?: "Ассистент" }
-                            val reply = if (selected.id == "director") {
+                            val reply = if (targetAgentId == "director") {
                                 "Директор распределил поручение: $names. Сейчас работает локальная маршрутизация. Для ответа настоящих ИИ-моделей подключи HTTPS-сервер в настройках."
                             } else {
-                                "Поручение записано для специалиста «${selected.name}». Сейчас доступен локальный режим: удалённый ИИ-сервер не настроен."
+                                "Поручение записано для специалиста «${targetAgent.name}». Сейчас доступен локальный режим: удалённый ИИ-сервер не настроен."
                             }
-                            memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
+                            memory.saveMessage(targetAgentId, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
                             routed.forEach { id -> memory.saveTask(AgentTask(title = text.take(80), description = text, agentId = id)) }
                             messages = messages + ChatMessage(false, reply, routed)
                         }
