@@ -93,3 +93,27 @@ def test_readiness_reports_ready_when_required_settings_exist(monkeypatch):
     assert body["status"] == "ready"
     assert body["checks"] == {"app_auth": True, "model_provider": True}
     assert "private-provider-key" not in response.text
+
+
+def test_agent_run_rate_limit_returns_retry_after(monkeypatch):
+    monkeypatch.setenv("APP_API_TOKEN", "test-token")
+    main._request_timestamps.clear()
+
+    async def fake_orchestrate(request):
+        return main.AgentRunResponse(status="completed", summary="Тестовый ответ")
+
+    monkeypatch.setattr(main, "orchestrate", fake_orchestrate)
+    payload = {
+        "prompt": "Проверь ограничение запросов",
+        "agentIds": ["creator"],
+        "conversationId": "rate-limit-test",
+    }
+    headers = {"Authorization": "Bearer test-token"}
+
+    for _ in range(main.RATE_LIMIT_MAX_REQUESTS):
+        response = client.post("/v1/agent-runs", headers=headers, json=payload)
+        assert response.status_code == 200
+
+    limited = client.post("/v1/agent-runs", headers=headers, json=payload)
+    assert limited.status_code == 429
+    assert int(limited.headers["Retry-After"]) > 0
