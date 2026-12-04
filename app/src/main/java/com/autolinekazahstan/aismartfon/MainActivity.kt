@@ -276,17 +276,21 @@ private fun AvatarTile(agent: Agent, size: Int) {
         .border(1.dp, Color(0x66E6C6FF), RoundedCornerShape(36.dp)), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size((size * .82f * pulse).dp)) {
             val cx = this.size.width / 2f
-            val cy = this.size.height / 2f
-            val head = this.size.minDimension * .34f
-            drawCircle(Color(0x44FFFFFF), radius = head * 1.48f, center = Offset(cx, cy))
-            drawCircle(Color(0xFFFFD9EC), radius = head, center = Offset(cx, cy))
-            drawCircle(agent.tint.copy(alpha = .38f), radius = head * .88f, center = Offset(cx, cy + head * .08f))
-            drawCircle(Color(0xFF241532), radius = head * .09f, center = Offset(cx - head * .34f, cy - head * .08f))
-            drawCircle(Color(0xFF241532), radius = head * .09f, center = Offset(cx + head * .34f, cy - head * .08f))
-            drawArc(Color(0xFF6D345F), 15f, 150f, false,
-                topLeft = Offset(cx - head * .34f, cy + head * .05f),
-                size = androidx.compose.ui.geometry.Size(head * .68f, head * .48f), style = Stroke(width = head * .07f))
-            drawCircle(Color(0x88FFFFFF), radius = head * .12f, center = Offset(cx - head * .42f, cy - head * .42f))
+            val cy = this.size.height * .43f
+            val unit = this.size.minDimension
+            val head = unit * .255f
+            drawOval(agent.tint.copy(alpha = .9f), Offset(cx - unit * .39f, cy + head * .72f), androidx.compose.ui.geometry.Size(unit * .78f, unit * .48f))
+            drawOval(Color(0xFF241532), Offset(cx - unit * .23f, cy + head * .7f), androidx.compose.ui.geometry.Size(unit * .46f, unit * .5f))
+            drawCircle(Color(0xFF241532), radius = head * 1.16f, center = Offset(cx, cy - head * .02f))
+            drawCircle(Color(0x44FFFFFF), radius = head * 1.48f, center = Offset(cx, cy), style = Stroke(width = unit * .012f))
+            drawOval(Color(0xFFFFD9C8), Offset(cx - head * .82f, cy - head * .82f), androidx.compose.ui.geometry.Size(head * 1.64f, head * 1.9f))
+            drawArc(agent.tint, 180f, 180f, false, Offset(cx - head * 1.02f, cy - head * 1.12f), androidx.compose.ui.geometry.Size(head * 2.04f, head * 1.42f), style = Stroke(width = head * .34f))
+            drawOval(Color(0xFF241532), Offset(cx - head * .96f, cy - head * .25f), androidx.compose.ui.geometry.Size(head * .3f, head * .95f))
+            drawOval(Color(0xFF241532), Offset(cx + head * .66f, cy - head * .25f), androidx.compose.ui.geometry.Size(head * .3f, head * .95f))
+            drawCircle(Color(0xFF241532), radius = head * .075f, center = Offset(cx - head * .31f, cy - head * .02f))
+            drawCircle(Color(0xFF241532), radius = head * .075f, center = Offset(cx + head * .31f, cy - head * .02f))
+            drawArc(Color(0xFF9B536D), 15f, 150f, false, Offset(cx - head * .25f, cy + head * .24f), androidx.compose.ui.geometry.Size(head * .5f, head * .32f), style = Stroke(width = head * .055f))
+            drawCircle(Color(0x88FFFFFF), radius = head * .07f, center = Offset(cx - head * .55f, cy - head * .55f))
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).clip(CircleShape)
             .background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
@@ -301,9 +305,7 @@ private fun AgentCard(agent: Agent, modifier: Modifier, active: Boolean, onClick
         .border(1.dp, if (active) Violet.copy(alpha = .7f) else Color(0xFF30263B), RoundedCornerShape(20.dp))
         .clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(17.dp)).background(agent.tint.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-                Text(agent.emoji, fontSize = 27.sp)
-            }
+            AvatarTile(agent, 76)
             Spacer(Modifier.weight(1f))
             Box(Modifier.size(7.dp).clip(CircleShape).background(Green))
         }
@@ -328,12 +330,31 @@ private fun ProfileScreen(agent: Agent, onBack: () -> Unit, onChat: () -> Unit) 
             Text(agent.role, color = Pink, fontSize = 13.sp)
             Spacer(Modifier.height(18.dp))
             Text(agent.description, color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 21.sp)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(Panel).border(1.dp, Color(0xFF382744), RoundedCornerShape(20.dp)).padding(16.dp)) {
+                Text("РАБОЧИЙ ПРОФИЛЬ", color = Pink, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Spacer(Modifier.height(10.dp))
+                ProfileCapability("Специализация", agent.role)
+                Spacer(Modifier.height(8.dp))
+                ProfileCapability("Режим", "Готов принимать поручения")
+                Spacer(Modifier.height(8.dp))
+                ProfileCapability("Связь", "Голосовой и текстовый диалог")
+            }
+            Spacer(Modifier.height(20.dp))
             Button(onClick = onChat, colors = ButtonDefaults.buttonColors(containerColor = Violet), shape = RoundedCornerShape(30.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Icon(Icons.Default.Mic, null); Spacer(Modifier.width(9.dp)); Text("Поговорить с " + agent.name, fontWeight = FontWeight.Bold)
             }
             Text("Голосовой ввод доступен в рабочем чате", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
         }
+    }
+}
+
+@Composable
+private fun ProfileCapability(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
     }
 }
 
