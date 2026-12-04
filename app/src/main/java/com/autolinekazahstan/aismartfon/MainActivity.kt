@@ -355,6 +355,19 @@ private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false, stateLa
         animationSpec = infiniteRepeatable(tween(if (active) 950 else 1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathing")
     val halo by transition.animateFloat(initialValue = 0.16f, targetValue = if (stateLabel == "СЛУШАЮ") 0.82f else if (active) 0.58f else 0.24f,
         animationSpec = infiniteRepeatable(tween(if (stateLabel == "СЛУШАЮ") 520 else if (active) 850 else 1900), RepeatMode.Reverse), label = "halo")
+    val blink by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = if (stateLabel == "СЛУШАЮ") 4300 else 3200
+                0f at 0
+                0f at 2750
+                1f at 2820
+                0f at 2910
+                0f at durationMillis
+            }
+        ), label = "blink"
+    )
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(36.dp))
         .background(Brush.linearGradient(listOf(agent.tint.copy(alpha = .95f), Color(0xFF653B9C), Color(0xFF241532))))
         .border(1.dp, Color(0x66E6C6FF), RoundedCornerShape(36.dp)), contentAlignment = Alignment.Center) {
@@ -533,10 +546,18 @@ private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false, stateLa
                 androidx.compose.ui.geometry.Offset(cx - eyeSpacing + faceW * .13f, eyeY - faceH * .16f), unit * .012f)
             drawLine(hair, androidx.compose.ui.geometry.Offset(cx + eyeSpacing - faceW * .13f, eyeY - faceH * .16f),
                 androidx.compose.ui.geometry.Offset(cx + eyeSpacing + faceW * .13f, eyeY - faceH * .13f), unit * .012f)
-            drawOval(Color(0xFF241A26), androidx.compose.ui.geometry.Offset(cx - eyeSpacing - faceW * .075f, eyeY),
-                androidx.compose.ui.geometry.Size(faceW * .15f, faceH * .09f))
-            drawOval(Color(0xFF241A26), androidx.compose.ui.geometry.Offset(cx + eyeSpacing - faceW * .075f, eyeY),
-                androidx.compose.ui.geometry.Size(faceW * .15f, faceH * .09f))
+            val eyeHeight = faceH * .09f * (1f - blink * .92f)
+            val eyeColor = if (stateLabel == "СЛУШАЮ") Color(0xFF321C48) else Color(0xFF241A26)
+            drawOval(eyeColor, androidx.compose.ui.geometry.Offset(cx - eyeSpacing - faceW * .075f, eyeY + (faceH * .09f - eyeHeight) / 2f),
+                androidx.compose.ui.geometry.Size(faceW * .15f, eyeHeight.coerceAtLeast(unit * .003f)))
+            drawOval(eyeColor, androidx.compose.ui.geometry.Offset(cx + eyeSpacing - faceW * .075f, eyeY + (faceH * .09f - eyeHeight) / 2f),
+                androidx.compose.ui.geometry.Size(faceW * .15f, eyeHeight.coerceAtLeast(unit * .003f)))
+            if (stateLabel == "СЛУШАЮ") {
+                drawCircle(Color(0xFFFFD9FF).copy(alpha = .75f), unit * .018f,
+                    androidx.compose.ui.geometry.Offset(cx - eyeSpacing, eyeY + eyeHeight * .5f))
+                drawCircle(Color(0xFFFFD9FF).copy(alpha = .75f), unit * .018f,
+                    androidx.compose.ui.geometry.Offset(cx + eyeSpacing, eyeY + eyeHeight * .5f))
+            }
             drawLine(Color(0x668B5D53), androidx.compose.ui.geometry.Offset(cx, eyeY + faceH * .06f),
                 androidx.compose.ui.geometry.Offset(cx - faceW * .035f, eyeY + faceH * .22f), unit * .009f)
             if (stateLabel == "ГОВОРЮ") {
