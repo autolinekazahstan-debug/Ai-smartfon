@@ -161,12 +161,16 @@ private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) ->
                 Text("8 агентов", color = Pink, fontSize = 12.sp)
             }
         }
-        items(agents.chunked(2)) { pair ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { agent -> AgentCard(agent, Modifier.weight(1f), selected.id == agent.id) { onAgent(agent) } }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+        item {
+            Text("ПЕРСОНАЖИ КОМАНДЫ", color = Pink, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = 1.8.sp, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 10.dp))
+        }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(agents) { agent ->
+                    AgentCard(agent, Modifier.width(270.dp), selected.id == agent.id) { onAgent(agent) }
+                }
             }
-            Spacer(Modifier.height(10.dp))
         }
         item {
             Row(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(20.dp))
@@ -187,27 +191,18 @@ private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) ->
 
 @Composable
 private fun HeroHeader(active: Agent) {
-    Box(Modifier.fillMaxWidth().height(360.dp).background(Brush.verticalGradient(listOf(Color(0xFF51256C), Color(0xFF261635), Night)))) {
-        Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("AI AGENT TEAM", color = Color(0xFFD9B8FF), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                    Text("Твоя команда ИИ", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Surface(color = Color(0x3324D58B), shape = CircleShape) {
-                    Text("ПРОТОТИП", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                }
+    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF51256C), Color(0xFF261635), Night))).padding(horizontal = 20.dp, vertical = 22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("AI AGENT TEAM", color = Color(0xFFD9B8FF), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Text("Твоя команда ИИ", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             }
-            Spacer(Modifier.height(13.dp))
-            AvatarTile(active, 184)
-            Spacer(Modifier.height(12.dp))
-            Text(active.name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-            Text(active.role, color = Color(0xFFD7C7E7), fontSize = 12.sp)
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(3) { Box(Modifier.size(if (it == 0) 18.dp else 5.dp, 5.dp).clip(CircleShape).background(if (it == 0) Pink else Color(0xFF776283))) }
+            Surface(color = Color(0x3324D58B), shape = CircleShape) {
+                Text("ЭТАП РАЗРАБОТКИ", color = Green, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Text("Выбери специалиста и открой его персональный кабинет", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -301,18 +296,29 @@ private fun AvatarTile(agent: Agent, size: Int) {
 
 @Composable
 private fun AgentCard(agent: Agent, modifier: Modifier, active: Boolean, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(if (active) Color(0xFF30203F) else Panel)
-        .border(1.dp, if (active) Violet.copy(alpha = .7f) else Color(0xFF30263B), RoundedCornerShape(20.dp))
-        .clickable(onClick = onClick).padding(14.dp)) {
+    Column(modifier.height(410.dp).clip(RoundedCornerShape(28.dp))
+        .background(Brush.verticalGradient(listOf(agent.tint.copy(alpha = .26f), Color(0xFF21152F), Panel)))
+        .border(1.dp, if (active) Pink.copy(alpha = .85f) else Color(0xFF493653), RoundedCornerShape(28.dp))
+        .clickable(onClick = onClick).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AvatarTile(agent, 76)
+            Text("СПЕЦИАЛИСТ", color = Color(0xFFD9B8FF), fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(7.dp).clip(CircleShape).background(Green))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (active) Pink else Green))
         }
-        Spacer(Modifier.height(13.dp))
-        Text(agent.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Spacer(Modifier.height(3.dp))
-        Text(agent.role, fontSize = 10.sp, color = Muted)
+        Spacer(Modifier.height(18.dp))
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            AvatarTile(agent, 224)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(agent.name, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        Spacer(Modifier.height(4.dp))
+        Text(agent.role, fontSize = 12.sp, color = Muted, maxLines = 1)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0x553F2B52)).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Открыть кабинет", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.ArrowForward, null, tint = Pink, modifier = Modifier.size(17.dp))
+        }
     }
 }
 
