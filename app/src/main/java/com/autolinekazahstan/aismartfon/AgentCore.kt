@@ -62,6 +62,11 @@ class AgentMemory(context: Context) {
         prefs.edit().putString("tasks", json.toString()).apply()
     }
 
+    fun updateTaskStatus(taskId: String, status: String) {
+        val task = readTasks().firstOrNull { it.id == taskId } ?: return
+        saveTask(task.copy(status = status))
+    }
+
     fun readTasks(): List<AgentTask> {
         val raw = prefs.getString("tasks", null) ?: return emptyList()
         return runCatching {
