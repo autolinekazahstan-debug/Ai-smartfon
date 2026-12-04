@@ -75,8 +75,10 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     var screen by remember { mutableStateOf("home") }
     var prompt by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var taskRevision by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val memory = remember { AgentMemory(context) }
+    val savedTasks = remember(taskRevision) { memory.readTasks() }
     LaunchedEffect(selected.id) {
         messages = memory.readMessages(selected.id).map { ChatMessage(it.fromUser, it.text) }
     }
@@ -94,7 +96,7 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
             when (screen) {
                 "profile" -> ProfileScreen(selected, { screen = "home" }, { screen = "chat" })
                 "chat" -> ChatScreen(selected, messages, { screen = "home" }, onSpeak, Modifier.weight(1f))
-                "tasks" -> TaskScreen(memory.readTasks(), agents, { screen = "home" })
+                "tasks" -> TaskScreen(savedTasks, agents, { screen = "home" }, { taskId, status -> memory.updateTaskStatus(taskId, status); taskRevision++ })
                 else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
             }
             if (screen == "chat") {
@@ -211,7 +213,7 @@ private fun HeroHeader(active: Agent) {
 
 
 @Composable
-private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -> Unit) {
+private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -> Unit, onStatusChange: (String, String) -> Unit) {
     Column(Modifier.fillMaxSize().background(Night)) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
@@ -245,6 +247,17 @@ private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -
                         if (task.description != task.title) {
                             Spacer(Modifier.height(4.dp))
                             Text(task.description, color = Muted, fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (task.status != "В работе" && task.status != "Готово") {
+                                OutlinedButton(onClick = { onStatusChange(task.id, "В работе") }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) { Text("В работу", fontSize = 11.sp) }
+                            }
+                            if (task.status != "Готово") {
+                                Button(onClick = { onStatusChange(task.id, "Готово") }, colors = ButtonDefaults.buttonColors(containerColor = Violet), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) { Text("Завершить", fontSize = 11.sp) }
+                            } else {
+                                Text("Поручение завершено", color = Green, fontSize = 11.sp, modifier = Modifier.padding(vertical = 9.dp))
+                            }
                         }
                     }
                 }
