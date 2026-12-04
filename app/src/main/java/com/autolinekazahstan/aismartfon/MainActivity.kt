@@ -363,62 +363,228 @@ private fun AvatarTile(agent: Agent, size: Int, active: Boolean = false, stateLa
             drawCircle(Color.White.copy(alpha = halo), radius = this.size.minDimension * .43f, center = center, style = Stroke(width = (if (active) 2.2f else 1f).dp.toPx()))
             if (active) drawCircle(agent.tint.copy(alpha = halo * .45f), radius = this.size.minDimension * (.36f + pulse * .025f), center = center, style = Stroke(width = 2.dp.toPx()))
         }
-        Canvas(Modifier.size((size * .82f * pulse).dp)) {
-            val cx = this.size.width / 2f
-            val cy = this.size.height * .43f
+        Canvas(Modifier.size((size * .88f * pulse).dp)) {
+            val w = this.size.width
+            val h = this.size.height
+            val cx = w * .5f
+            val headY = h * .36f
             val unit = this.size.minDimension
-            val head = unit * .255f
-            drawOval(agent.tint.copy(alpha = .9f), Offset(cx - unit * .39f, cy + head * .72f), androidx.compose.ui.geometry.Size(unit * .78f, unit * .48f))
-            drawOval(Color(0xFF241532), Offset(cx - unit * .23f, cy + head * .7f), androidx.compose.ui.geometry.Size(unit * .46f, unit * .5f))
-            drawCircle(Color(0xFF241532), radius = head * 1.16f, center = Offset(cx, cy - head * .02f))
-            drawCircle(Color(0x44FFFFFF), radius = head * 1.48f, center = Offset(cx, cy), style = Stroke(width = unit * .012f))
-            drawOval(Color(0xFFFFD9C8), Offset(cx - head * .82f, cy - head * .82f), androidx.compose.ui.geometry.Size(head * 1.64f, head * 1.9f))
-            drawArc(agent.tint, 180f, 180f, false, Offset(cx - head * 1.02f, cy - head * 1.12f), androidx.compose.ui.geometry.Size(head * 2.04f, head * 1.42f), style = Stroke(width = head * .34f))
-            drawOval(Color(0xFF241532), Offset(cx - head * .96f, cy - head * .25f), androidx.compose.ui.geometry.Size(head * .3f, head * .95f))
-            drawOval(Color(0xFF241532), Offset(cx + head * .66f, cy - head * .25f), androidx.compose.ui.geometry.Size(head * .3f, head * .95f))
-            drawCircle(Color(0xFF241532), radius = head * .075f, center = Offset(cx - head * .31f, cy - head * .02f))
-            drawCircle(Color(0xFF241532), radius = head * .075f, center = Offset(cx + head * .31f, cy - head * .02f))
-            drawArc(Color(0xFF9B536D), 15f, 150f, false, Offset(cx - head * .25f, cy + head * .24f), androidx.compose.ui.geometry.Size(head * .5f, head * .32f), style = Stroke(width = head * .055f))
-            drawCircle(Color(0x88FFFFFF), radius = head * .07f, center = Offset(cx - head * .55f, cy - head * .55f))
-            // Distinct visual signatures keep each specialist recognizable in the shared character style.
+            val faceW = unit * .34f
+            val faceH = unit * .39f
+            val skin = when (agent.id) {
+                "creator", "marketer" -> Color(0xFFFFD9C7)
+                "publisher", "designer" -> Color(0xFFEFC2A8)
+                "researcher" -> Color(0xFFDDA987)
+                "analyst" -> Color(0xFFF1D0B7)
+                "developer" -> Color(0xFFE7B99C)
+                else -> Color(0xFFF4CBB5)
+            }
+            val hair = when (agent.id) {
+                "creator" -> Color(0xFF382039)
+                "publisher" -> Color(0xFF211827)
+                "researcher" -> Color(0xFF8C452D)
+                "analyst" -> Color(0xFF263D50)
+                "designer" -> Color(0xFF4A2638)
+                "marketer" -> Color(0xFFD89A42)
+                "developer" -> Color(0xFF20263D)
+                else -> Color(0xFF27213B)
+            }
+            val coat = when (agent.id) {
+                "creator" -> Color(0xFF9C3D80)
+                "publisher" -> Color(0xFF405C9B)
+                "researcher" -> Color(0xFF98512F)
+                "analyst" -> Color(0xFF236B70)
+                "designer" -> Color(0xFF873B78)
+                "marketer" -> Color(0xFF9A6728)
+                "developer" -> Color(0xFF414C83)
+                else -> Color(0xFF583D83)
+            }
+            val shoulderPath = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .08f, h * .98f)
+                cubicTo(w * .10f, h * .76f, w * .30f, h * .69f, cx, h * .70f)
+                cubicTo(w * .70f, h * .69f, w * .90f, h * .76f, w * .92f, h * .98f)
+                close()
+            }
+            drawPath(shoulderPath, Brush.verticalGradient(listOf(coat.copy(alpha = .72f), coat, Color(0xFF171020))))
+            drawPath(androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx, h * .73f); lineTo(w * .39f, h * .98f); lineTo(w * .61f, h * .98f); close()
+            }, Color(0xFFE8DDF7).copy(alpha = .88f))
+            drawRoundRect(Color(0xFF171020).copy(alpha = .55f),
+                androidx.compose.ui.geometry.Offset(w * .44f, h * .58f),
+                androidx.compose.ui.geometry.Size(w * .12f, h * .18f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * .04f))
+            // Neck and ears
+            drawRoundRect(skin, androidx.compose.ui.geometry.Offset(cx - faceW * .23f, headY + faceH * .58f),
+                androidx.compose.ui.geometry.Size(faceW * .46f, faceH * .52f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * .045f))
+            drawCircle(skin, faceW * .13f, androidx.compose.ui.geometry.Offset(cx - faceW * .91f, headY + faceH * .35f))
+            drawCircle(skin, faceW * .13f, androidx.compose.ui.geometry.Offset(cx + faceW * .91f, headY + faceH * .35f))
+            // Hair silhouette behind the face
             when (agent.id) {
-                "director" -> {
-                    drawCircle(Color(0xFFFFD77A), radius = head * .13f, center = Offset(cx, cy - head * .78f))
-                    drawCircle(Color(0xFFFFF0C2), radius = head * .055f, center = Offset(cx, cy - head * .78f))
-                }
-                "creator" -> {
-                    drawLine(Color(0xFFFFD0EC), Offset(cx + head * .68f, cy - head * .78f), Offset(cx + head * 1.12f, cy - head * .18f), head * .13f)
-                    drawCircle(Color(0xFFFFB4DE), radius = head * .09f, center = Offset(cx + head * 1.08f, cy - head * .16f))
+                "creator", "marketer" -> {
+                    drawOval(hair, androidx.compose.ui.geometry.Offset(cx - faceW * 1.22f, headY - faceH * .28f),
+                        androidx.compose.ui.geometry.Size(faceW * 2.44f, faceH * 2.12f))
                 }
                 "publisher" -> {
-                    drawArc(Color(0xFFE6D7FF), 205f, 130f, false,
-                        Offset(cx - head * 1.24f, cy - head * .55f),
-                        androidx.compose.ui.geometry.Size(head * 2.48f, head * 1.65f), style = Stroke(width = head * .12f))
-                    drawCircle(Color(0xFFE6D7FF), radius = head * .16f, center = Offset(cx + head * 1.02f, cy + head * .02f))
-                }
-                "researcher", "analyst" -> {
-                    val lensColor = if (agent.id == "analyst") Color(0xFFB8FFF0) else Color(0xFFFFD6A8)
-                    drawCircle(lensColor, head * .29f, Offset(cx - head * .31f, cy - head * .02f), style = Stroke(width = head * .065f))
-                    drawCircle(lensColor, head * .29f, Offset(cx + head * .31f, cy - head * .02f), style = Stroke(width = head * .065f))
-                    drawLine(lensColor, Offset(cx - head * .04f, cy - head * .02f), Offset(cx + head * .04f, cy - head * .02f), head * .055f)
-                }
-                "designer" -> {
-                    drawCircle(Color(0xFFFFE2A8), head * .12f, Offset(cx + head * .82f, cy - head * .55f))
-                    drawLine(Color(0xFFFFE2A8), Offset(cx + head * .82f, cy - head * .78f), Offset(cx + head * .82f, cy - head * .32f), head * .045f)
-                    drawLine(Color(0xFFFFE2A8), Offset(cx + head * .59f, cy - head * .55f), Offset(cx + head * 1.05f, cy - head * .55f), head * .045f)
-                }
-                "marketer" -> {
-                    drawArc(Color(0xFFFFE0A3), 210f, 115f, false,
-                        Offset(cx - head * 1.08f, cy - head * 1.18f),
-                        androidx.compose.ui.geometry.Size(head * 2.16f, head * 1.7f), style = Stroke(width = head * .11f))
+                    drawOval(hair, androidx.compose.ui.geometry.Offset(cx - faceW * 1.18f, headY - faceH * .24f),
+                        androidx.compose.ui.geometry.Size(faceW * 2.36f, faceH * 1.94f))
+                    for (i in 0..5) drawCircle(hair, faceW * .22f,
+                        androidx.compose.ui.geometry.Offset(cx - faceW * .92f + i * faceW * .37f, headY - faceH * .22f + (i % 2) * faceH * .08f))
                 }
                 "developer" -> {
-                    drawArc(Color(0xFFB8C8FF), 205f, 135f, false,
-                        Offset(cx - head * 1.25f, cy - head * .5f),
-                        androidx.compose.ui.geometry.Size(head * 2.5f, head * 1.7f), style = Stroke(width = head * .13f))
-                    drawLine(Color(0xFFB8C8FF), Offset(cx + head * 1.08f, cy + head * .12f), Offset(cx + head * .55f, cy + head * .34f), head * .055f)
+                    drawRoundRect(hair, androidx.compose.ui.geometry.Offset(cx - faceW * 1.35f, headY - faceH * .48f),
+                        androidx.compose.ui.geometry.Size(faceW * 2.7f, faceH * 1.08f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(faceW * .55f))
+                    drawPath(androidx.compose.ui.graphics.Path().apply {
+                        moveTo(cx - faceW * 1.2f, headY + faceH * .05f)
+                        lineTo(cx - faceW * .9f, headY - faceH * .3f)
+                        lineTo(cx + faceW * .9f, headY - faceH * .3f)
+                        lineTo(cx + faceW * 1.2f, headY + faceH * .05f)
+                        close()
+                    }, hair)
+                }
+                else -> {
+                    drawOval(hair, androidx.compose.ui.geometry.Offset(cx - faceW * 1.08f, headY - faceH * .32f),
+                        androidx.compose.ui.geometry.Size(faceW * 2.16f, faceH * 1.02f))
                 }
             }
+            // Face with softly shaded jaw
+            drawOval(Brush.verticalGradient(listOf(skin.copy(alpha = .96f), skin, skin.copy(alpha = .88f))),
+                androidx.compose.ui.geometry.Offset(cx - faceW, headY - faceH * .08f),
+                androidx.compose.ui.geometry.Size(faceW * 2f, faceH * 2f))
+            // Fringe and individual hair silhouette
+            when (agent.id) {
+                "creator" -> {
+                    drawPath(androidx.compose.ui.graphics.Path().apply {
+                        moveTo(cx - faceW, headY + faceH * .2f)
+                        cubicTo(cx - faceW * .8f, headY - faceH * .5f, cx - faceW * .1f, headY - faceH * .52f, cx + faceW, headY + faceH * .05f)
+                        cubicTo(cx + faceW * .35f, headY - faceH * .02f, cx - faceW * .1f, headY + faceH * .1f, cx - faceW, headY + faceH * .2f)
+                        close()
+                    }, hair)
+                    drawLine(hair.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(cx - faceW * 1.05f, headY + faceH * .4f),
+                        androidx.compose.ui.geometry.Offset(cx - faceW * 1.12f, headY + faceH * 1.22f), faceW * .22f)
+                    drawLine(hair.copy(alpha = .8f), androidx.compose.ui.geometry.Offset(cx + faceW * .96f, headY + faceH * .38f),
+                        androidx.compose.ui.geometry.Offset(cx + faceW * 1.1f, headY + faceH * 1.12f), faceW * .2f)
+                }
+                "publisher" -> drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - faceW, headY + faceH * .25f)
+                    cubicTo(cx - faceW * .65f, headY - faceH * .42f, cx + faceW * .45f, headY - faceH * .5f, cx + faceW, headY + faceH * .22f)
+                    lineTo(cx + faceW * .35f, headY + faceH * .02f)
+                    lineTo(cx - faceW * .18f, headY + faceH * .18f)
+                    close()
+                }, hair)
+                "researcher" -> drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - faceW, headY + faceH * .18f)
+                    cubicTo(cx - faceW * .9f, headY - faceH * .42f, cx + faceW * .55f, headY - faceH * .45f, cx + faceW, headY + faceH * .12f)
+                    lineTo(cx + faceW * .25f, headY + faceH * .02f)
+                    lineTo(cx - faceW * .2f, headY + faceH * .28f)
+                    close()
+                }, hair)
+                "analyst" -> drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - faceW, headY + faceH * .12f)
+                    lineTo(cx - faceW * .78f, headY - faceH * .32f)
+                    lineTo(cx + faceW * .2f, headY - faceH * .48f)
+                    lineTo(cx + faceW, headY + faceH * .08f)
+                    lineTo(cx + faceW * .25f, headY + faceH * .02f)
+                    lineTo(cx - faceW * .2f, headY + faceH * .16f)
+                    close()
+                }, hair)
+                "designer" -> {
+                    drawOval(hair, androidx.compose.ui.geometry.Offset(cx - faceW * .45f, headY - faceH * .66f),
+                        androidx.compose.ui.geometry.Size(faceW * .9f, faceH * .65f))
+                    drawPath(androidx.compose.ui.graphics.Path().apply {
+                        moveTo(cx - faceW, headY + faceH * .18f)
+                        cubicTo(cx - faceW * .4f, headY - faceH * .38f, cx + faceW * .2f, headY - faceH * .15f, cx + faceW, headY + faceH * .2f)
+                        lineTo(cx + faceW * .18f, headY + faceH * .08f)
+                        lineTo(cx - faceW * .25f, headY + faceH * .25f)
+                        close()
+                    }, hair)
+                }
+                "marketer" -> drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - faceW, headY + faceH * .14f)
+                    cubicTo(cx - faceW * .5f, headY - faceH * .55f, cx + faceW * .65f, headY - faceH * .4f, cx + faceW, headY + faceH * .12f)
+                    lineTo(cx + faceW * .3f, headY + faceH * .02f)
+                    lineTo(cx - faceW * .25f, headY + faceH * .22f)
+                    close()
+                }, hair)
+                "developer" -> {
+                    drawPath(androidx.compose.ui.graphics.Path().apply {
+                        moveTo(cx - faceW * 1.05f, headY + faceH * .15f)
+                        lineTo(cx - faceW * .7f, headY - faceH * .36f)
+                        lineTo(cx + faceW * .7f, headY - faceH * .36f)
+                        lineTo(cx + faceW * 1.05f, headY + faceH * .12f)
+                        lineTo(cx + faceW * .25f, headY + faceH * .04f)
+                        lineTo(cx - faceW * .25f, headY + faceH * .2f)
+                        close()
+                    }, hair)
+                }
+                else -> drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - faceW, headY + faceH * .1f)
+                    cubicTo(cx - faceW * .55f, headY - faceH * .5f, cx + faceW * .6f, headY - faceH * .48f, cx + faceW, headY + faceH * .12f)
+                    lineTo(cx + faceW * .3f, headY + faceH * .04f)
+                    lineTo(cx - faceW * .15f, headY + faceH * .16f)
+                    close()
+                }, hair)
+            }
+            // Eyes, brows, nose and expression
+            val eyeY = headY + faceH * .78f
+            val eyeSpacing = faceW * .43f
+            drawLine(hair, androidx.compose.ui.geometry.Offset(cx - eyeSpacing - faceW * .13f, eyeY - faceH * .13f),
+                androidx.compose.ui.geometry.Offset(cx - eyeSpacing + faceW * .13f, eyeY - faceH * .16f), unit * .012f)
+            drawLine(hair, androidx.compose.ui.geometry.Offset(cx + eyeSpacing - faceW * .13f, eyeY - faceH * .16f),
+                androidx.compose.ui.geometry.Offset(cx + eyeSpacing + faceW * .13f, eyeY - faceH * .13f), unit * .012f)
+            drawOval(Color(0xFF241A26), androidx.compose.ui.geometry.Offset(cx - eyeSpacing - faceW * .075f, eyeY),
+                androidx.compose.ui.geometry.Size(faceW * .15f, faceH * .09f))
+            drawOval(Color(0xFF241A26), androidx.compose.ui.geometry.Offset(cx + eyeSpacing - faceW * .075f, eyeY),
+                androidx.compose.ui.geometry.Size(faceW * .15f, faceH * .09f))
+            drawLine(Color(0x668B5D53), androidx.compose.ui.geometry.Offset(cx, eyeY + faceH * .06f),
+                androidx.compose.ui.geometry.Offset(cx - faceW * .035f, eyeY + faceH * .22f), unit * .009f)
+            drawArc(Color(0xFF9D5269), 15f, 150f, false,
+                androidx.compose.ui.geometry.Offset(cx - faceW * .2f, headY + faceH * 1.22f),
+                androidx.compose.ui.geometry.Size(faceW * .4f, faceH * .19f), style = Stroke(width = unit * .012f))
+            // Role-specific accessories and uniform details
+            when (agent.id) {
+                "researcher", "analyst" -> {
+                    val lens = if (agent.id == "analyst") Color(0xFFB8FFF0) else Color(0xFFFFD6A8)
+                    drawCircle(lens.copy(alpha = .9f), faceW * .25f, androidx.compose.ui.geometry.Offset(cx - eyeSpacing, eyeY + faceH * .03f), style = Stroke(width = unit * .012f))
+                    drawCircle(lens.copy(alpha = .9f), faceW * .25f, androidx.compose.ui.geometry.Offset(cx + eyeSpacing, eyeY + faceH * .03f), style = Stroke(width = unit * .012f))
+                    drawLine(lens, androidx.compose.ui.geometry.Offset(cx - faceW * .08f, eyeY + faceH * .03f),
+                        androidx.compose.ui.geometry.Offset(cx + faceW * .08f, eyeY + faceH * .03f), unit * .012f)
+                }
+                "designer" -> {
+                    drawCircle(Color(0xFFFFE2A8), unit * .035f, androidx.compose.ui.geometry.Offset(cx + faceW * 1.05f, headY + faceH * .38f))
+                    drawLine(Color(0xFFFFE2A8), androidx.compose.ui.geometry.Offset(cx + faceW * 1.05f, headY + faceH * .2f),
+                        androidx.compose.ui.geometry.Offset(cx + faceW * 1.05f, headY + faceH * .56f), unit * .012f)
+                }
+                "marketer" -> {
+                    drawCircle(Color(0xFFFFD77A), unit * .04f, androidx.compose.ui.geometry.Offset(cx - faceW * 1.05f, headY + faceH * .55f))
+                    drawCircle(Color(0xFFFFD77A), unit * .04f, androidx.compose.ui.geometry.Offset(cx + faceW * 1.05f, headY + faceH * .55f))
+                }
+                "director" -> {
+                    drawCircle(Color(0xFFFFD77A), unit * .07f, androidx.compose.ui.geometry.Offset(cx, headY - faceH * .34f))
+                    drawCircle(Color(0xFFFFF0C2), unit * .027f, androidx.compose.ui.geometry.Offset(cx, headY - faceH * .34f))
+                }
+                "creator" -> {
+                    drawRoundRect(Color(0xFFFFD0EC), androidx.compose.ui.geometry.Offset(cx + faceW * .75f, headY - faceH * .18f),
+                        androidx.compose.ui.geometry.Size(unit * .035f, unit * .28f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(unit * .02f))
+                }
+                "publisher" -> {
+                    drawCircle(Color(0xFFE6D7FF), unit * .045f, androidx.compose.ui.geometry.Offset(cx - faceW * 1.08f, headY + faceH * .58f))
+                    drawCircle(Color(0xFFE6D7FF), unit * .045f, androidx.compose.ui.geometry.Offset(cx + faceW * 1.08f, headY + faceH * .58f))
+                }
+                "developer" -> {
+                    drawLine(Color(0xFFB8C8FF), androidx.compose.ui.geometry.Offset(cx - faceW * .72f, h * .82f),
+                        androidx.compose.ui.geometry.Offset(cx + faceW * .72f, h * .82f), unit * .025f)
+                    drawCircle(Color(0xFFB8C8FF), unit * .035f, androidx.compose.ui.geometry.Offset(cx, h * .82f))
+                }
+            }
+            // Lapel seams and a small illuminated chest emblem
+            drawLine(Color(0x66FFFFFF), androidx.compose.ui.geometry.Offset(cx - faceW * .35f, h * .76f),
+                androidx.compose.ui.geometry.Offset(cx - faceW * .08f, h * .98f), unit * .012f)
+            drawLine(Color(0x66FFFFFF), androidx.compose.ui.geometry.Offset(cx + faceW * .35f, h * .76f),
+                androidx.compose.ui.geometry.Offset(cx + faceW * .08f, h * .98f), unit * .012f)
+            drawCircle(agent.tint.copy(alpha = .95f), unit * .035f, androidx.compose.ui.geometry.Offset(cx, h * .86f))
+            drawCircle(Color.White.copy(alpha = .85f), unit * .014f, androidx.compose.ui.geometry.Offset(cx, h * .86f))
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).clip(CircleShape)
             .background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
