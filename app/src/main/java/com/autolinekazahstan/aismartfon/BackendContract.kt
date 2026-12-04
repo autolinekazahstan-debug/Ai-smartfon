@@ -4,15 +4,18 @@ import java.net.URI
 
 /**
  * Configuration for the optional remote agent runtime.
- * Provider credentials must stay on the server and are never accepted by this model.
+ * accessToken is an app-to-backend credential, never a model-provider key.
+ * Provider credentials stay on the server.
  */
 data class AgentBackendConfig(
     val baseUrl: String = "",
-    val enabled: Boolean = false
+    val enabled: Boolean = false,
+    val accessToken: String = ""
 ) {
     fun isUsable(): Boolean = runCatching {
         val uri = URI(baseUrl.trim())
         enabled &&
+            !accessToken.isBlank() &&
             uri.scheme.equals("https", ignoreCase = true) &&
             !uri.host.isNullOrBlank() &&
             uri.userInfo == null &&
