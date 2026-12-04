@@ -1,0 +1,108 @@
+package com.autolinekazahstan.aismartfon
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import javax.net.ssl.HttpsURLConnection
+
+/**
+ * Small HTTPS-only transport for the AI Agent Team backend.
+ *
+ * The backend owns model-provider credentials, agent orchestration and integrations.
+ * This Android client sends task data only; it never stores or transmits provider keys.
+ * Callback is invoked on the worker thread. UI callers must switch to the main thread.
+ */
+class AgentBackendClient(
+    private val config: AgentBackendConfig,
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+) : AutoCloseable {
+
+    fun run(request: AgentRunRequest, callback: (Result<AgentRunResult>) -> Unit) {
+        if (!config.isUsable()) {
+            callback(Result.failure(IllegalStateException("HTTPS-сервер ИИ-команды не настроен")))
+            return
+        }
+        if (request.prompt.isBlank() || request.agentIds.isEmpty() || request.conversationId.isBlank()) {
+            callback(Result.failure(IllegalArgumentException("Не заполнены обязательные поля задания")))
+            return
+        }
+
+        executor.execute {
+            val result = runCatching { executeRequest(request) }
+            callback(result)
+        }
+    }
+
+    private fun executeRequest(request: AgentRunRequest): AgentRunResult {
+        val endpoint = config.baseUrl.trimEnd('/') + "/v1/agent-runs"
+        val connection = (URL(endpoint).openConnection() as? HttpsURLConnection)
+            ?: throw IOException("Разрешены только HTTPS-соединения")
+
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.doOutput = true
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
+
+            val payload = JSONObject()
+                .put("prompt", request.prompt)
+                .put("agentIds", JSONArray(request.agentIds))
+                .put("conversationId", request.conversationId)
+                .toString()
+            connection.outputStream.use {
+                it.write(payload.toByteArray(StandardCharsets.UTF_8))
+            }
+
+            val statusCode = connection.responseCode
+            if (statusCode !in 200..299) {
+                throw IOException("Сервер ИИ-команды вернул HTTP $statusCode")
+            }
+            val body = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+            return parseResult(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseResult(body: String): AgentRunResult {
+        val json = JSONObject(body)
+        val artifactsJson = json.optJSONArray("artifacts") ?: JSONArray()
+        val artifacts = (0 until artifactsJson.length()).mapNotNull { index ->
+            val item = artifactsJson.optJSONObject(index) ?: return@mapNotNull null
+            val rawUrl = item.optString("url").takeIf { it.isNotBlank() && it != "null" }
+            val safeUrl = rawUrl?.takeIf { value ->
+                runCatching {
+                    val uri = java.net.URI(value)
+                    uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+                }.getOrDefault(false)
+            }
+            AgentArtifact(
+                title = item.optString("title", "Материал"),
+                description = item.optString("description"),
+                type = item.optString("type", "file"),
+                url = safeUrl
+            )
+        }
+        return AgentRunResult(
+            status = json.optString("status", "completed"),
+            summary = json.optString("summary"),
+            artifacts = artifacts
+        )
+    }
+
+    override fun close() {
+        executor.shutdownNow()
+    }
+
+    private companion object {
+        const val CONNECT_TIMEOUT_MS = 15_000
+        const val READ_TIMEOUT_MS = 60_000
+    }
+}
