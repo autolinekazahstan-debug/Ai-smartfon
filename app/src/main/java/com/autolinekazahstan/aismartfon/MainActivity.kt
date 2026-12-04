@@ -534,7 +534,7 @@ private fun PromptBar(value: String, onValue: (String) -> Unit, isListening: Boo
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF493957), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
         Spacer(Modifier.width(7.dp))
         IconButton(onClick = onVoice, modifier = Modifier.size(48.dp).clip(CircleShape)
-            .background(if (isListening) Color(0xFFE14F83) else Brush.linearGradient(listOf(Pink, Violet)))) {
+            .background(if (isListening) Brush.linearGradient(listOf(Color(0xFFE14F83), Color(0xFFB92F68))) else Brush.linearGradient(listOf(Pink, Violet)))) {
             Icon(Icons.Default.Mic, "Голосовой ввод", tint = Color.White)
         }
         Spacer(Modifier.width(3.dp))
