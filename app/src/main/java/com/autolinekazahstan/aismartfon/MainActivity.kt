@@ -235,12 +235,40 @@ private fun HeroHeader(active: Agent) {
 
 @Composable
 private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -> Unit, onStatusChange: (String, String) -> Unit) {
+    var selectedFilter by remember { mutableStateOf("Все") }
+    val queuedCount = tasks.count { it.status == "В очереди" }
+    val activeCount = tasks.count { it.status == "В работе" }
+    val doneCount = tasks.count { it.status == "Готово" }
+    val visibleTasks = when (selectedFilter) {
+        "В очереди" -> tasks.filter { it.status == "В очереди" }
+        "В работе" -> tasks.filter { it.status == "В работе" }
+        "Готово" -> tasks.filter { it.status == "Готово" }
+        else -> tasks
+    }
     Column(Modifier.fillMaxSize().background(Night)) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
             Column {
                 Text("Центр задач", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("${tasks.size} сохранённых поручений", color = Muted, fontSize = 10.sp)
+                Text("${tasks.size} сохранённых поручений • $activeCount в работе", color = Muted, fontSize = 10.sp)
+            }
+        }
+        if (tasks.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Все", "В очереди", "В работе", "Готово").forEach { filter ->
+                    val count = when (filter) {
+                        "В очереди" -> queuedCount
+                        "В работе" -> activeCount
+                        "Готово" -> doneCount
+                        else -> tasks.size
+                    }
+                    FilterChip(
+                        selected = selectedFilter == filter,
+                        onClick = { selectedFilter = filter },
+                        label = { Text("$filter ($count)", fontSize = 10.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
         if (tasks.isEmpty()) {
@@ -252,7 +280,7 @@ private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(tasks.reversed()) { task ->
+                items(visibleTasks.reversed()) { task ->
                     val owner = agents.firstOrNull { it.id == task.agentId }
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                         .background(Panel).border(1.dp, Color(0xFF382744), RoundedCornerShape(18.dp)).padding(15.dp)) {
@@ -261,7 +289,7 @@ private fun TaskScreen(tasks: List<AgentTask>, agents: List<Agent>, onBack: () -
                             Spacer(Modifier.width(8.dp))
                             Text(owner?.name ?: task.agentId, color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            Text(task.status, color = Green, fontSize = 10.sp)
+                            Text(task.status, color = when (task.status) { "Готово" -> Green; "В работе" -> Pink; else -> Muted }, fontSize = 10.sp)
                         }
                         Spacer(Modifier.height(9.dp))
                         Text(task.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
