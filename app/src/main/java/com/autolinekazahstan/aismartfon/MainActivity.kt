@@ -161,10 +161,10 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
                         else {
                             backendStatus = "Проверяю сервер…"
                             val checker = AgentBackendClient(config)
-                            checker.checkHealth { result ->
+                            checker.checkReadiness { result ->
                                 Handler(Looper.getMainLooper()).post {
                                     backendStatus = result.fold(
-                                        onSuccess = { if (it) "Сервер доступен" else "Ответ сервера не подтверждён" },
+                                        onSuccess = { it },
                                         onFailure = { "Ошибка соединения: ${it.message ?: "неизвестная ошибка"}" }
                                     )
                                     checker.close()
