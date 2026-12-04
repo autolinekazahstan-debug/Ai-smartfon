@@ -20,6 +20,34 @@ class AgentBackendClient(
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
 ) : AutoCloseable {
 
+    fun checkHealth(callback: (Result<Boolean>) -> Unit) {
+        if (!config.isUsable()) {
+            callback(Result.failure(IllegalStateException("Сначала укажи HTTPS-адрес и токен доступа")))
+            return
+        }
+        executor.execute {
+            val result = runCatching {
+                val endpoint = config.baseUrl.trimEnd('/') + "/health"
+                val connection = (URL(endpoint).openConnection() as? HttpsURLConnection)
+                    ?: throw IOException("Разрешены только HTTPS-соединения")
+                try {
+                    connection.requestMethod = "GET"
+                    connection.connectTimeout = CONNECT_TIMEOUT_MS
+                    connection.readTimeout = 10_000
+                    connection.instanceFollowRedirects = false
+                    if (connection.responseCode !in 200..299) {
+                        throw IOException("Проверка сервера завершилась с HTTP ${connection.responseCode}")
+                    }
+                    val body = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+                    JSONObject(body).optString("status") == "ok"
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            callback(result)
+        }
+    }
+
     fun run(request: AgentRunRequest, callback: (Result<AgentRunResult>) -> Unit) {
         if (!config.isUsable()) {
             callback(Result.failure(IllegalStateException("HTTPS-сервер ИИ-команды или доступ не настроен")))
