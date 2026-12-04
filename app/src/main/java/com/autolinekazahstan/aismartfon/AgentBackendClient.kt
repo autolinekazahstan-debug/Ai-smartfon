@@ -10,10 +10,9 @@ import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * Small HTTPS-only transport for the AI Agent Team backend.
- *
- * The backend owns model-provider credentials, agent orchestration and integrations.
- * This Android client sends task data only; it never stores or transmits provider keys.
+ * HTTPS transport for the remote AI Agent Team runtime.
+ * The access token authenticates the app to its backend; model-provider credentials
+ * must never be placed in this Android configuration.
  * Callback is invoked on the worker thread. UI callers must switch to the main thread.
  */
 class AgentBackendClient(
@@ -23,7 +22,7 @@ class AgentBackendClient(
 
     fun run(request: AgentRunRequest, callback: (Result<AgentRunResult>) -> Unit) {
         if (!config.isUsable()) {
-            callback(Result.failure(IllegalStateException("HTTPS-сервер ИИ-команды не настроен")))
+            callback(Result.failure(IllegalStateException("HTTPS-сервер ИИ-команды или доступ не настроен")))
             return
         }
         if (request.prompt.isBlank() || request.agentIds.isEmpty() || request.conversationId.isBlank()) {
@@ -48,6 +47,7 @@ class AgentBackendClient(
             connection.readTimeout = READ_TIMEOUT_MS
             connection.doOutput = true
             connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Authorization", "Bearer ${config.accessToken}")
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.setRequestProperty("Accept", "application/json")
 
