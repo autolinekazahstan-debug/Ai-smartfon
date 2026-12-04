@@ -100,7 +100,7 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Violet, onBackground = Color.White, onSurface = Color.White)) {
         Column(Modifier.fillMaxSize().background(Night)) {
             when (screen) {
-                "profile" -> ProfileScreen(selected, { screen = "home" }, { screen = "chat" })
+                "profile" -> ProfileScreen(selected, savedTasks, { screen = "home" }, { screen = "chat" })
                 "chat" -> ChatScreen(selected, agents, messages, voiceListening, { screen = "home" }, onSpeak, Modifier.weight(1f))
                 "tasks" -> TaskScreen(savedTasks, agents, { screen = "home" }, { taskId, status -> memory.updateTaskStatus(taskId, status); taskRevision++ })
                 else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
@@ -384,7 +384,7 @@ private fun AgentCard(agent: Agent, modifier: Modifier, active: Boolean, onClick
 }
 
 @Composable
-private fun ProfileScreen(agent: Agent, onBack: () -> Unit, onChat: () -> Unit) {
+private fun ProfileScreen(agent: Agent, tasks: List<AgentTask>, onBack: () -> Unit, onChat: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().background(Night), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(440.dp)
@@ -421,7 +421,9 @@ private fun ProfileScreen(agent: Agent, onBack: () -> Unit, onChat: () -> Unit) 
                     Spacer(Modifier.height(13.dp))
                     ProfileCapability("Специализация", agent.role)
                     Spacer(Modifier.height(10.dp))
-                    ProfileCapability("Режим", "Ожидает поручение")
+                    ProfileCapability("Режим", AgentWorkStatus.label(tasks, agent.id))
+                    Spacer(Modifier.height(10.dp))
+                    ProfileCapability("Поручения", AgentWorkStatus.count(tasks, agent.id).toString())
                     Spacer(Modifier.height(10.dp))
                     ProfileCapability("Каналы", "Голос и текст")
                 }
