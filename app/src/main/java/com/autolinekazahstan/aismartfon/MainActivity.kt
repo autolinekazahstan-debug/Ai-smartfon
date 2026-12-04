@@ -924,13 +924,8 @@ private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMes
                                         }
                                     }
                                 }
-                                Text(
-                                    if (backendStatus.contains("ответ получен", ignoreCase = true))
-                                        "Результат получен от удалённой ИИ-команды."
-                                    else
-                                        "Назначение выполнено локальным маршрутизатором. Генерация результата ещё не подключена.",
-                                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 7.dp)
-                                )
+                                Text("Специалист включён в обработку этого поручения.",
+                                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 7.dp))
                             }
                         }
                     }
@@ -940,13 +935,7 @@ private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMes
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Info, null, tint = Pink, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (backendStatus.contains("ответ получен", ignoreCase = true))
-                                    "Удалённая ИИ-команда обработала поручение. Проверь полученные материалы выше."
-                                else
-                                    "Локальный режим: подключи backend, чтобы получать ответы от ИИ-моделей.",
-                                color = Muted, fontSize = 10.sp
-                            )
+                            Text("История диалога и поручений сохраняется в приложении.", color = Muted, fontSize = 10.sp)
                         }
                     }
                 }
