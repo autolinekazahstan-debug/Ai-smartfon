@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +76,10 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
     val context = LocalContext.current
+    val memory = remember { AgentMemory(context) }
+    LaunchedEffect(selected.id) {
+        messages = memory.readMessages(selected.id).map { ChatMessage(it.fromUser, it.text) }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -95,8 +103,17 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
                 }, {
                     val text = prompt.trim()
                     if (text.isNotEmpty()) {
-                        messages = messages + ChatMessage(true, text) + ChatMessage(false,
-                            "Поручение принято. Сейчас это интерфейсный прототип: подключение ИИ-моделей и реальное выполнение задач будет следующим этапом.")
+                        memory.saveMessage(selected.id, AgentMessage(fromUser = true, text = text))
+                        val routed = if (selected.id == "director") AgentDirector.route(text) else listOf(selected.id)
+                        val routedNames = routed.joinToString(", ") { id -> agents.firstOrNull { it.id == id }?.name ?: "Ассистент" }
+                        val reply = if (selected.id == "director") {
+                            "Директор распределил поручение: $routedNames. Локальная маршрутизация работает. Для генерации и реального выполнения подключается защищённый ИИ-сервер."
+                        } else {
+                            "Поручение передано специалисту «" + selected.name + "». Локальная память сохранит диалог; генерация результата появится после подключения ИИ-сервера."
+                        }
+                        memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply))
+                        routed.forEach { id -> memory.saveTask(AgentTask(title = text.take(80), description = text, agentId = id)) }
+                        messages = messages + ChatMessage(true, text) + ChatMessage(false, reply)
                         prompt = ""
                     }
                 })
@@ -179,12 +196,26 @@ private fun HeroHeader(active: Agent) {
 
 @Composable
 private fun AvatarTile(agent: Agent, size: Int) {
+    val transition = rememberInfiniteTransition(label = "avatar")
+    val pulse by transition.animateFloat(initialValue = 0.96f, targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathing")
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(36.dp))
-        .background(Brush.linearGradient(listOf(agent.tint.copy(alpha = .9f), Color(0xFF653B9C), Color(0xFF241532))))
+        .background(Brush.linearGradient(listOf(agent.tint.copy(alpha = .95f), Color(0xFF653B9C), Color(0xFF241532))))
         .border(1.dp, Color(0x66E6C6FF), RoundedCornerShape(36.dp)), contentAlignment = Alignment.Center) {
-        Box(Modifier.size((size * .70f).dp).clip(CircleShape)
-            .background(Brush.radialGradient(listOf(Color(0xFFFFD9E9), agent.tint.copy(alpha = .6f), Color(0xFF604078)))),
-            contentAlignment = Alignment.Center) { Text(agent.emoji, fontSize = (size * .37f).sp) }
+        Canvas(Modifier.size((size * .82f * pulse).dp)) {
+            val cx = this.size.width / 2f
+            val cy = this.size.height / 2f
+            val head = this.size.minDimension * .34f
+            drawCircle(Color(0x44FFFFFF), radius = head * 1.48f, center = Offset(cx, cy))
+            drawCircle(Color(0xFFFFD9EC), radius = head, center = Offset(cx, cy))
+            drawCircle(agent.tint.copy(alpha = .38f), radius = head * .88f, center = Offset(cx, cy + head * .08f))
+            drawCircle(Color(0xFF241532), radius = head * .09f, center = Offset(cx - head * .34f, cy - head * .08f))
+            drawCircle(Color(0xFF241532), radius = head * .09f, center = Offset(cx + head * .34f, cy - head * .08f))
+            drawArc(Color(0xFF6D345F), 15f, 150f, false,
+                topLeft = Offset(cx - head * .34f, cy + head * .05f),
+                size = androidx.compose.ui.geometry.Size(head * .68f, head * .48f), style = Stroke(width = head * .07f))
+            drawCircle(Color(0x88FFFFFF), radius = head * .12f, center = Offset(cx - head * .42f, cy - head * .42f))
+        }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).clip(CircleShape)
             .background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
             Text("AI • ПЕРСОНАЖ", color = Color(0xFFB8FFDC), fontSize = 9.sp, letterSpacing = 1.sp)
@@ -237,6 +268,7 @@ private fun ProfileScreen(agent: Agent, onBack: () -> Unit, onChat: () -> Unit) 
 @Composable
 private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> Unit, onSpeak: (String) -> Unit) {
     Column(Modifier.fillMaxSize().background(Night)) {
+        val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(agent.tint.copy(alpha = .2f)), contentAlignment = Alignment.Center) { Text(agent.emoji, fontSize = 23.sp) }
@@ -246,6 +278,9 @@ private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> 
                 Text("Локальный прототип • ИИ ещё не подключён", color = Muted, fontSize = 10.sp)
             }
             IconButton(onClick = { onSpeak("Привет. Я " + agent.name + ". " + agent.description) }) { Icon(Icons.Default.VolumeUp, null, tint = Pink) }
+            IconButton(onClick = { TelegramBridge.shareText(context, messages.joinToString("\n") { (if (it.fromUser) "Вы: " else agent.name + ": ") + it.text }) }) {
+                Icon(Icons.Default.Share, "Поделиться", tint = Pink)
+            }
         }
         if (messages.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
