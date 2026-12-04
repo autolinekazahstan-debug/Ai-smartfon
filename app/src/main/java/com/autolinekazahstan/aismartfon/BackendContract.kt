@@ -1,16 +1,24 @@
 package com.autolinekazahstan.aismartfon
 
+import java.net.URI
+
 /**
- * Backend contract for the real multi-agent runtime.
- *
- * Configure a HTTPS endpoint on a server you control. Model-provider credentials must
- * remain server-side and must never be embedded in the Android APK.
+ * Configuration for the optional remote agent runtime.
+ * Provider credentials must stay on the server and are never accepted by this model.
  */
 data class AgentBackendConfig(
     val baseUrl: String = "",
     val enabled: Boolean = false
 ) {
-    fun isUsable(): Boolean = enabled && baseUrl.startsWith("https://")
+    fun isUsable(): Boolean = runCatching {
+        val uri = URI(baseUrl.trim())
+        enabled &&
+            uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null &&
+            uri.query == null &&
+            uri.fragment == null
+    }.getOrDefault(false)
 }
 
 data class AgentRunRequest(
