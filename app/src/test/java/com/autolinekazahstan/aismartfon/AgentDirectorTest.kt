@@ -74,3 +74,20 @@ class AgentWorkStatusTest {
         assertEquals(2, AgentWorkStatus.count(tasks, "designer"))
     }
 }
+
+class AgentPresenceTest {
+    @Test
+    fun idleAgentShowsAvailableState() {
+        assertEquals("НА СВЯЗИ", AgentPresence.IDLE.label)
+    }
+
+    @Test
+    fun listeningStateHasDistinctLabel() {
+        assertEquals("СЛУШАЮ", AgentPresence.LISTENING.label)
+    }
+
+    @Test
+    fun speakingStateHasDistinctLabel() {
+        assertEquals("ГОВОРЮ", AgentPresence.SPEAKING.label)
+    }
+}
