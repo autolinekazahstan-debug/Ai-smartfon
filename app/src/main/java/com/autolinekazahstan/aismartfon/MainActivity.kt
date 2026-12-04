@@ -1,8 +1,15 @@
 package com.autolinekazahstan.aismartfon
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,148 +27,149 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import java.util.Locale
 
 private val Night = Color(0xFF090711)
 private val Panel = Color(0xFF171222)
 private val Violet = Color(0xFF9B5CFF)
 private val Pink = Color(0xFFFF65C8)
 private val Muted = Color(0xFFB8AEC8)
+private val Green = Color(0xFF65DDA8)
+
+private data class Agent(val id: String, val name: String, val role: String, val emoji: String, val tint: Color, val description: String)
+private data class ChatMessage(val fromUser: Boolean, val text: String)
 
 class MainActivity : ComponentActivity() {
+    private var tts: TextToSpeech? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AgentTeamApp() }
+        tts = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) tts?.language = Locale("ru", "RU") }
+        setContent { AgentTeamApp(onSpeak = { tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "agent_reply") }) }
     }
+    override fun onDestroy() { tts?.stop(); tts?.shutdown(); super.onDestroy() }
 }
 
-private data class Agent(val name: String, val role: String, val symbol: String, val tint: Color)
-
 @Composable
-private fun AgentTeamApp() {
-    val agents = listOf(
-        Agent("Исследователь", "Поиск информации", "⌕", Color(0xFFFF9B65)),
-        Agent("Аналитик", "Данные и выводы", "▥", Color(0xFF61D9D0)),
-        Agent("Дизайнер", "Графика и стиль", "✦", Color(0xFFFF75C8)),
-        Agent("Маркетолог", "Продвижение", "↗", Color(0xFFFFC56B)),
-        Agent("Публикатор", "Публикации и каналы", "➤", Color(0xFF8DABFF)),
-        Agent("Программист", "Код и приложения", "{ }", Color(0xFFB58AFF))
-    )
-    var selected by remember { mutableStateOf("Ассистент") }
+private fun AgentTeamApp(onSpeak: (String) -> Unit) {
+    val agents = remember { listOf(
+        Agent("director", "Ассистент", "Главный ИИ-директор", "🤖", Violet, "Принимает поручения, определяет план и распределяет работу между специалистами."),
+        Agent("creator", "Креатор", "Идеи и контент", "🎬", Color(0xFFFF85C8), "Придумывает концепции, сценарии, тексты и контент-планы."),
+        Agent("publisher", "Публикатор", "Публикации и каналы", "📣", Color(0xFF8DABFF), "Готовит материалы к публикации через подключённые сервисы."),
+        Agent("researcher", "Исследователь", "Поиск информации", "🔎", Color(0xFFFF9B65), "Собирает источники, сравнивает сведения и готовит справки."),
+        Agent("analyst", "Аналитик", "Данные и выводы", "📊", Color(0xFF61D9D0), "Разбирает показатели, ищет закономерности и объясняет результаты."),
+        Agent("designer", "Дизайнер", "Графика и стиль", "🎨", Color(0xFFFF75C8), "Разрабатывает визуальные концепции, макеты и графические задания."),
+        Agent("marketer", "Маркетолог", "Продвижение", "🚀", Color(0xFFFFC56B), "Планирует продвижение, аудитории и рекламные гипотезы."),
+        Agent("developer", "Программист", "Код и приложения", "💻", Color(0xFFB58AFF), "Проектирует функции, пишет код и помогает проверять сборки.")
+    ) }
+    var selected by remember { mutableStateOf(agents.first()) }
+    var screen by remember { mutableStateOf("home") }
     var prompt by remember { mutableStateOf("") }
-    var chatOpen by remember { mutableStateOf(false) }
+    var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    val context = LocalContext.current
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Night, surface = Panel, primary = Violet,
-        onBackground = Color.White, onSurface = Color.White
-    )) {
-        Box(Modifier.fillMaxSize().background(Night)) {
-            Column(Modifier.fillMaxSize()) {
-                if (chatOpen) {
-                    ChatScreen(selected, prompt) { chatOpen = false }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 18.dp)
-                    ) {
-                        item { HeroHeader(selected) }
-                        item {
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Команда", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                    Text("Твои виртуальные специалисты", color = Muted, fontSize = 12.sp)
-                                }
-                                Text("Все агенты  ›", color = Pink, fontSize = 12.sp)
-                            }
-                        }
-                        items(agents.chunked(2)) { pair ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                pair.forEach { agent ->
-                                    AgentCard(agent, Modifier.weight(1f), selected == agent.name) {
-                                        selected = agent.name
-                                        chatOpen = true
-                                    }
-                                }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        item {
-                            Box(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(Brush.horizontalGradient(listOf(Color(0xFF34204E), Color(0xFF21152F))))
-                                    .clickable { selected = "Ассистент"; chatOpen = true }
-                                    .padding(16.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Groups, null, tint = Pink, modifier = Modifier.size(28.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Поручить задачу команде", fontWeight = FontWeight.SemiBold)
-                                        Text("Директор распределит работу между агентами", color = Muted, fontSize = 11.sp)
-                                    }
-                                    Icon(Icons.Default.ChevronRight, null, tint = Pink)
-                                }
-                            }
-                        }
-                    }
-                }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!recognized.isNullOrBlank()) prompt = recognized
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchRussianSpeech(speechLauncher)
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Panel, primary = Violet, onBackground = Color.White, onSurface = Color.White)) {
+        Column(Modifier.fillMaxSize().background(Night)) {
+            when (screen) {
+                "profile" -> ProfileScreen(selected, { screen = "home" }, { screen = "chat" })
+                "chat" -> ChatScreen(selected, messages, { screen = "home" }, onSpeak)
+                else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" })
+            }
+            if (screen == "chat") {
                 PromptBar(prompt, { prompt = it }, {
-                    if (prompt.isNotBlank()) chatOpen = true
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchRussianSpeech(speechLauncher)
+                    else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }, {
+                    val text = prompt.trim()
+                    if (text.isNotEmpty()) {
+                        messages = messages + ChatMessage(true, text) + ChatMessage(false,
+                            "Поручение принято. Сейчас это интерфейсный прототип: подключение ИИ-моделей и реальное выполнение задач будет следующим этапом.")
+                        prompt = ""
+                    }
                 })
             }
         }
     }
 }
 
+private fun launchRussianSpeech(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+        putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите, я слушаю")
+    }
+    runCatching { launcher.launch(intent) }
+}
+
 @Composable
-private fun HeroHeader(active: String) {
-    Box(
-        Modifier.fillMaxWidth().height(330.dp)
-            .background(Brush.verticalGradient(listOf(Color(0xFF47245F), Color(0xFF241632), Night)))
-    ) {
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 20.dp)
-            .size(110.dp).clip(CircleShape)
-            .background(Brush.radialGradient(listOf(Color(0x667E4BFF), Color.Transparent))))
+private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) -> Unit, onDirector: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 22.dp)) {
+        item { HeroHeader(selected) }
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Команда специалистов", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Выбери персонажа, чтобы открыть его кабинет", color = Muted, fontSize = 12.sp)
+                }
+                Text("8 агентов", color = Pink, fontSize = 12.sp)
+            }
+        }
+        items(agents.chunked(2)) { pair ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { agent -> AgentCard(agent, Modifier.weight(1f), selected.id == agent.id) { onAgent(agent) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(20.dp))
+                .background(Brush.horizontalGradient(listOf(Color(0xFF43245F), Color(0xFF21152F))))
+                .clickable(onClick = onDirector).padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Groups, null, tint = Pink, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Поручить задачу директору", fontWeight = FontWeight.SemiBold)
+                    Text("Главный ассистент поможет распределить работу", color = Muted, fontSize = 11.sp)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = Pink)
+            }
+        }
+        item { Text("ПЕРВЫЙ ЭТАП • ИНТЕРФЕЙС И ГОЛОСОВОЙ ВВОД", color = Color(0xFF8D7D9E), fontSize = 9.sp, letterSpacing = 1.2.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+    }
+}
+
+@Composable
+private fun HeroHeader(active: Agent) {
+    Box(Modifier.fillMaxWidth().height(360.dp).background(Brush.verticalGradient(listOf(Color(0xFF51256C), Color(0xFF261635), Night)))) {
         Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("AI SMART TEAM", color = Color(0xFFD9B8FF), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                    Text("AI AGENT TEAM", color = Color(0xFFD9B8FF), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                     Text("Твоя команда ИИ", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Icon(Icons.Default.NotificationsNone, null, tint = Color.White)
-                Spacer(Modifier.width(14.dp))
-                Icon(Icons.Default.Settings, null, tint = Color.White)
-            }
-            Spacer(Modifier.height(12.dp))
-            // Avatar placeholder: replace with the final original 3D character artwork.
-            Box(
-                Modifier.size(178.dp).clip(RoundedCornerShape(34.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFB77BFF), Color(0xFF653B9C), Color(0xFF2B1A43))))
-                    .border(1.dp, Color(0x66E6C6FF), RoundedCornerShape(34.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.size(126.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color(0xFFFFD9E9), Color(0xFFB779B8), Color(0xFF604078)))),
-                    contentAlignment = Alignment.Center) {
-                    Text("👩🏻‍💼", fontSize = 76.sp)
-                }
-                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp)
-                    .clip(CircleShape).background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
-                    Text("AI • ONLINE", color = Color(0xFFB8FFDC), fontSize = 9.sp, letterSpacing = 1.sp)
+                Surface(color = Color(0x3324D58B), shape = CircleShape) {
+                    Text("ПРОТОТИП", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
+            Spacer(Modifier.height(13.dp))
+            AvatarTile(active, 184)
             Spacer(Modifier.height(12.dp))
-            Text(active, color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
-            Text(if (active == "Ассистент") "Главный помощник команды" else "Твой персональный специалист",
-                color = Color(0xFFD7C7E7), fontSize = 12.sp)
-            Spacer(Modifier.height(12.dp))
+            Text(active.name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text(active.role, color = Color(0xFFD7C7E7), fontSize = 12.sp)
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(3) { Box(Modifier.size(if (it == 0) 18.dp else 5.dp, 5.dp).clip(CircleShape).background(if (it == 0) Pink else Color(0xFF776283))) }
             }
@@ -170,85 +178,120 @@ private fun HeroHeader(active: String) {
 }
 
 @Composable
+private fun AvatarTile(agent: Agent, size: Int) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape(36.dp))
+        .background(Brush.linearGradient(listOf(agent.tint.copy(alpha = .9f), Color(0xFF653B9C), Color(0xFF241532))))
+        .border(1.dp, Color(0x66E6C6FF), RoundedCornerShape(36.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size((size * .70f).dp).clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFFFFD9E9), agent.tint.copy(alpha = .6f), Color(0xFF604078)))),
+            contentAlignment = Alignment.Center) { Text(agent.emoji, fontSize = (size * .37f).sp) }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).clip(CircleShape)
+            .background(Color(0xCC171020)).padding(horizontal = 12.dp, vertical = 5.dp)) {
+            Text("AI • ПЕРСОНАЖ", color = Color(0xFFB8FFDC), fontSize = 9.sp, letterSpacing = 1.sp)
+        }
+    }
+}
+
+@Composable
 private fun AgentCard(agent: Agent, modifier: Modifier, active: Boolean, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(18.dp))
-            .background(if (active) Color(0xFF30203F) else Panel)
-            .border(1.dp, if (active) Violet.copy(alpha = .7f) else Color(0xFF30263B), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick).padding(13.dp)
-    ) {
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(if (active) Color(0xFF30203F) else Panel)
+        .border(1.dp, if (active) Violet.copy(alpha = .7f) else Color(0xFF30263B), RoundedCornerShape(20.dp))
+        .clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(agent.tint.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-                Text(agent.symbol, color = agent.tint, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(17.dp)).background(agent.tint.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
+                Text(agent.emoji, fontSize = 27.sp)
             }
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF62D9A2)))
+            Box(Modifier.size(7.dp).clip(CircleShape).background(Green))
         }
-        Spacer(Modifier.height(12.dp))
-        Text(agent.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Spacer(Modifier.height(13.dp))
+        Text(agent.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(3.dp))
         Text(agent.role, fontSize = 10.sp, color = Muted)
     }
 }
 
 @Composable
-private fun PromptBar(value: String, onValue: (String) -> Unit, onSend: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Color(0xFF100C18))
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        OutlinedTextField(
-            value = value, onValueChange = onValue,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text("Поставить задачу...", color = Muted, fontSize = 13.sp) },
-            shape = RoundedCornerShape(24.dp), singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF493957),
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White
-            )
-        )
-        Spacer(Modifier.width(8.dp))
-        IconButton(onClick = { /* voice capture is added in the voice milestone */ },
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Violet)))) {
-            Icon(Icons.Default.Mic, "Голосовой ввод", tint = Color.White)
+private fun ProfileScreen(agent: Agent, onBack: () -> Unit, onChat: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Night)) {
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+            Text("Профиль специалиста", color = Color.White, fontWeight = FontWeight.SemiBold)
         }
-        Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onSend, modifier = Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF32223F))) {
-            Icon(Icons.Default.Send, "Отправить", tint = Pink)
+        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            AvatarTile(agent, 220)
+            Spacer(Modifier.height(20.dp))
+            Text(agent.name, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text(agent.role, color = Pink, fontSize = 13.sp)
+            Spacer(Modifier.height(18.dp))
+            Text(agent.description, color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 21.sp)
+            Spacer(Modifier.height(24.dp))
+            Button(onClick = onChat, colors = ButtonDefaults.buttonColors(containerColor = Violet), shape = RoundedCornerShape(30.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Icon(Icons.Default.Mic, null); Spacer(Modifier.width(9.dp)); Text("Поговорить с " + agent.name, fontWeight = FontWeight.Bold)
+            }
+            Text("Голосовой ввод доступен в рабочем чате", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }
 
 @Composable
-private fun ChatScreen(agent: String, firstPrompt: String, onBack: () -> Unit) {
+private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> Unit, onSpeak: (String) -> Unit) {
     Column(Modifier.fillMaxSize().background(Night)) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(agent.tint.copy(alpha = .2f)), contentAlignment = Alignment.Center) { Text(agent.emoji, fontSize = 23.sp) }
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(agent, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("ИИ-агент • готов к работе", color = Color(0xFF9BE3BF), fontSize = 11.sp)
+                Text(agent.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Локальный прототип • ИИ ещё не подключён", color = Muted, fontSize = 10.sp)
             }
-            Icon(Icons.Default.MoreVert, null, tint = Color.White)
+            IconButton(onClick = { onSpeak("Привет. Я " + agent.name + ". " + agent.description) }) { Icon(Icons.Default.VolumeUp, null, tint = Pink) }
         }
-        Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(34.dp).clip(CircleShape).background(Violet), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.SmartToy, null, tint = Color.White)
+        if (messages.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                AvatarTile(agent, 132)
+                Spacer(Modifier.height(20.dp))
+                Text("Я " + agent.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(agent.description, color = Muted, textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                Spacer(Modifier.height(18.dp))
+                Text("Отправь текст или надиктуй первое поручение.", color = Pink, fontSize = 12.sp)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(messages) { message ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+                        Text(message.text, color = Color.White, fontSize = 13.sp, modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
+                            .background(if (message.fromUser) Color(0xFF56327A) else Panel).padding(14.dp))
+                    }
                 }
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)).background(Panel).padding(13.dp)) {
-                    Text("Я $agent. Готов принять задачу и подключить нужных специалистов.", color = Color.White, fontSize = 13.sp)
+                item {
+                    Surface(color = Color(0xFF30233D), shape = RoundedCornerShape(14.dp)) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Info, null, tint = Pink, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Это прототип интерфейса. Реальное выполнение задач подключается следующим этапом.", color = Muted, fontSize = 10.sp)
+                        }
+                    }
                 }
             }
-            if (firstPrompt.isNotBlank()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Text(firstPrompt, color = Color.White, fontSize = 13.sp,
-                        modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp))
-                            .background(Color(0xFF56327A)).padding(13.dp))
-                }
-            }
-            Text("Результаты и ход выполнения будут отображаться здесь.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun PromptBar(value: String, onValue: (String) -> Unit, onVoice: () -> Unit, onSend: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Color(0xFF100C18)).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.weight(1f),
+            placeholder = { Text("Поставить задачу...", color = Muted, fontSize = 13.sp) },
+            shape = RoundedCornerShape(24.dp), singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Violet, unfocusedBorderColor = Color(0xFF493957), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+        Spacer(Modifier.width(7.dp))
+        IconButton(onClick = onVoice, modifier = Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Violet)))) {
+            Icon(Icons.Default.Mic, "Голосовой ввод", tint = Color.White)
+        }
+        Spacer(Modifier.width(3.dp))
+        IconButton(onClick = onSend, modifier = Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF32223F))) {
+            Icon(Icons.Default.Send, "Отправить", tint = Pink)
         }
     }
 }
