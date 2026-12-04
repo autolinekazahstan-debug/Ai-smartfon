@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,16 +53,49 @@ private data class ChatMessage(val fromUser: Boolean, val text: String, val assi
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
+    private var agentPresence by mutableStateOf(AgentPresence.IDLE)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) tts?.language = Locale("ru", "RU") }
-        setContent { AgentTeamApp(onSpeak = { tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "agent_reply") }) }
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("ru", "RU")
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        runOnUiThread { agentPresence = AgentPresence.SPEAKING }
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread { if (agentPresence == AgentPresence.SPEAKING) agentPresence = AgentPresence.IDLE }
+                    }
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread { if (agentPresence == AgentPresence.SPEAKING) agentPresence = AgentPresence.IDLE }
+                    }
+                })
+            }
+        }
+        setContent {
+            AgentTeamApp(
+                agentPresence = agentPresence,
+                onPresenceChange = { agentPresence = it },
+                onSpeak = { text ->
+                    agentPresence = AgentPresence.SPEAKING
+                    val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "agent_reply")
+                    if (result == TextToSpeech.ERROR) agentPresence = AgentPresence.IDLE
+                }
+            )
+        }
     }
-    override fun onDestroy() { tts?.stop(); tts?.shutdown(); super.onDestroy() }
+
+    override fun onDestroy() {
+        agentPresence = AgentPresence.IDLE
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
 }
 
 @Composable
-private fun AgentTeamApp(onSpeak: (String) -> Unit) {
+private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentPresence) -> Unit, onSpeak: (String) -> Unit) {
     val agents = remember { listOf(
         Agent("director", "Ассистент", "Главный ИИ-директор", "🤖", Violet, "Принимает поручения, определяет план и распределяет работу между специалистами."),
         Agent("creator", "Креатор", "Идеи и контент", "🎬", Color(0xFFFF85C8), "Придумывает концепции, сценарии, тексты и контент-планы."),
@@ -75,7 +109,6 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     var selected by remember { mutableStateOf(agents.first()) }
     var screen by remember { mutableStateOf("home") }
     var prompt by remember { mutableStateOf("") }
-    var voiceListening by remember { mutableStateOf(false) }
     var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var taskRevision by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -86,13 +119,13 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        voiceListening = false
+        onPresenceChange(AgentPresence.IDLE)
         val recognized = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!recognized.isNullOrBlank()) prompt = recognized
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            voiceListening = true
+            onPresenceChange(AgentPresence.LISTENING)
             launchRussianSpeech(speechLauncher)
         }
     }
@@ -101,12 +134,12 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
         Column(Modifier.fillMaxSize().background(Night)) {
             when (screen) {
                 "profile" -> ProfileScreen(selected, savedTasks, { screen = "home" }, { screen = "chat" })
-                "chat" -> ChatScreen(selected, agents, messages, voiceListening, { screen = "home" }, onSpeak, Modifier.weight(1f))
+                "chat" -> ChatScreen(selected, agents, messages, agentPresence, { screen = "home" }, onSpeak, Modifier.weight(1f))
                 "tasks" -> TaskScreen(savedTasks, agents, { screen = "home" }, { taskId, status -> memory.updateTaskStatus(taskId, status); taskRevision++ })
                 else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
             }
             if (screen == "chat") {
-                PromptBar(prompt, { prompt = it }, voiceListening, {
+                PromptBar(prompt, { prompt = it }, agentPresence == AgentPresence.LISTENING, {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         voiceListening = true
                         launchRussianSpeech(speechLauncher)
@@ -488,18 +521,22 @@ private fun ProfileCapability(label: String, value: String) {
 }
 
 @Composable
-private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMessage>, voiceListening: Boolean, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMessage>, agentPresence: AgentPresence, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(Night)) {
         val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-            AvatarTile(agent, 46, active = messages.isNotEmpty(), stateLabel = if (voiceListening) "СЛУШАЮ" else if (messages.lastOrNull()?.fromUser == true) "ПОРУЧЕНИЕ" else "НА СВЯЗИ")
+            AvatarTile(agent, 46, active = agentPresence != AgentPresence.IDLE, stateLabel = agentPresence.label)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(agent.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(
-                    if (voiceListening) "Слушаю голосовую команду…" else "Готов к поручению • локальный прототип",
-                    color = if (voiceListening) Pink else Muted,
+                    when (agentPresence) {
+                        AgentPresence.LISTENING -> "Слушаю голосовую команду…"
+                        AgentPresence.SPEAKING -> "Говорю…"
+                        AgentPresence.IDLE -> "Готов к поручению • локальный прототип"
+                    },
+                    color = if (agentPresence == AgentPresence.IDLE) Muted else Pink,
                     fontSize = 10.sp
                 )
             }
