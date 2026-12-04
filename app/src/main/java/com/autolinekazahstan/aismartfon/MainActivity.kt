@@ -653,6 +653,19 @@ private fun AgentCard(agent: Agent, modifier: Modifier, active: Boolean, onClick
 
 @Composable
 private fun ProfileScreen(agent: Agent, tasks: List<AgentTask>, onBack: () -> Unit, onChat: () -> Unit) {
+    val specialties = remember(agent.id) {
+        when (agent.id) {
+            "director" -> listOf("Планирование сложных задач", "Распределение работы", "Контроль общего результата")
+            "creator" -> listOf("Идеи и концепции", "Сценарии и тексты", "Контент-планы")
+            "publisher" -> listOf("Подготовка публикаций", "Форматирование материалов", "Каналы и рассылки")
+            "researcher" -> listOf("Поиск источников", "Сравнение решений", "Сводки исследований")
+            "analyst" -> listOf("Таблицы и метрики", "Расчёты и проверки", "Выводы по данным")
+            "designer" -> listOf("Визуальные концепции", "Макеты и композиция", "Фирменный стиль")
+            "marketer" -> listOf("Рекламные идеи", "Аудитории и позиционирование", "Планы продвижения")
+            "developer" -> listOf("Архитектура приложений", "Код и отладка", "Сборки и тестирование")
+            else -> listOf("Помощь с задачами", "Голосовое общение", "Работа с историей")
+        }
+    }
     LazyColumn(Modifier.fillMaxSize().background(Night), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(440.dp)
@@ -682,6 +695,21 @@ private fun ProfileScreen(agent: Agent, tasks: List<AgentTask>, onBack: () -> Un
                 Text("О специалисте", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text(agent.description, color = Muted, fontSize = 13.sp, lineHeight = 20.sp)
+                Spacer(Modifier.height(18.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF120E1B)).border(1.dp, Color(0x334F3A68), RoundedCornerShape(22.dp)).padding(16.dp)) {
+                    Text("ЗОНЫ ОТВЕТСТВЕННОСТИ", color = Pink, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                    Spacer(Modifier.height(11.dp))
+                    specialties.forEachIndexed { index, specialty ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(23.dp).clip(CircleShape).background(agent.tint.copy(alpha = .2f)), contentAlignment = Alignment.Center) {
+                                Text((index + 1).toString(), color = agent.tint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(specialty, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
                     .background(Panel).border(1.dp, Color(0xFF493653), RoundedCornerShape(22.dp)).padding(17.dp)) {
