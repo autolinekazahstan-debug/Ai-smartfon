@@ -20,14 +20,14 @@ class AgentBackendClient(
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
 ) : AutoCloseable {
 
-    fun checkHealth(callback: (Result<Boolean>) -> Unit) {
+    fun checkReadiness(callback: (Result<String>) -> Unit) {
         if (!config.isUsable()) {
             callback(Result.failure(IllegalStateException("Сначала укажи HTTPS-адрес и токен доступа")))
             return
         }
         executor.execute {
             val result = runCatching {
-                val endpoint = config.baseUrl.trimEnd('/') + "/health"
+                val endpoint = config.baseUrl.trimEnd('/') + "/ready"
                 val connection = (URL(endpoint).openConnection() as? HttpsURLConnection)
                     ?: throw IOException("Разрешены только HTTPS-соединения")
                 try {
@@ -36,10 +36,24 @@ class AgentBackendClient(
                     connection.readTimeout = 10_000
                     connection.instanceFollowRedirects = false
                     if (connection.responseCode !in 200..299) {
-                        throw IOException("Проверка сервера завершилась с HTTP ${connection.responseCode}")
+                        throw IOException("Проверка готовности сервера завершилась с HTTP ${connection.responseCode}")
                     }
                     val body = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                    JSONObject(body).optString("status") == "ok"
+                    val readiness = JSONObject(body)
+                    val checks = readiness.optJSONObject("checks") ?: JSONObject()
+                    when (readiness.optString("status")) {
+                        "ready" -> "Сервер и ИИ-провайдер готовы"
+                        "not_ready" -> {
+                            val appAuth = checks.optBoolean("app_auth", false)
+                            val modelProvider = checks.optBoolean("model_provider", false)
+                            when {
+                                !appAuth -> "Сервер запущен, но не настроена авторизация приложения"
+                                !modelProvider -> "Сервер запущен, но ИИ-провайдер не настроен"
+                                else -> "Сервер запущен, но пока не готов выполнять задания"
+                            }
+                        }
+                        else -> throw IOException("Сервер вернул неизвестный статус готовности")
+                    }
                 } finally {
                     connection.disconnect()
                 }
