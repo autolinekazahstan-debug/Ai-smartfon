@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
                 onSpeak = { text ->
                     agentPresence = AgentPresence.SPEAKING
                     val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "agent_reply")
-                    if (result == TextToSpeech.ERROR) agentPresence = AgentPresence.IDLE
+                    if (result != TextToSpeech.SUCCESS) agentPresence = AgentPresence.IDLE
                 }
             )
         }
@@ -141,7 +141,7 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
             if (screen == "chat") {
                 PromptBar(prompt, { prompt = it }, agentPresence == AgentPresence.LISTENING, {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        voiceListening = true
+                        onPresenceChange(AgentPresence.LISTENING)
                         launchRussianSpeech(speechLauncher)
                     } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }, {
