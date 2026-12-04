@@ -48,7 +48,7 @@ private val Muted = Color(0xFFB8AEC8)
 private val Green = Color(0xFF65DDA8)
 
 private data class Agent(val id: String, val name: String, val role: String, val emoji: String, val tint: Color, val description: String)
-private data class ChatMessage(val fromUser: Boolean, val text: String)
+private data class ChatMessage(val fromUser: Boolean, val text: String, val assignedAgentIds: List<String> = emptyList())
 
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
@@ -81,7 +81,7 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
     val memory = remember { AgentMemory(context) }
     val savedTasks = remember(taskRevision) { memory.readTasks() }
     LaunchedEffect(selected.id) {
-        messages = memory.readMessages(selected.id).map { ChatMessage(it.fromUser, it.text) }
+        messages = memory.readMessages(selected.id).map { ChatMessage(it.fromUser, it.text, it.assignedAgentIds) }
     }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -96,7 +96,7 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
         Column(Modifier.fillMaxSize().background(Night)) {
             when (screen) {
                 "profile" -> ProfileScreen(selected, { screen = "home" }, { screen = "chat" })
-                "chat" -> ChatScreen(selected, messages, { screen = "home" }, onSpeak, Modifier.weight(1f))
+                "chat" -> ChatScreen(selected, agents, messages, { screen = "home" }, onSpeak, Modifier.weight(1f))
                 "tasks" -> TaskScreen(savedTasks, agents, { screen = "home" }, { taskId, status -> memory.updateTaskStatus(taskId, status); taskRevision++ })
                 else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" })
             }
@@ -115,9 +115,9 @@ private fun AgentTeamApp(onSpeak: (String) -> Unit) {
                         } else {
                             "Поручение передано специалисту «" + selected.name + "». Локальная память сохранит диалог; генерация результата появится после подключения ИИ-сервера."
                         }
-                        memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply))
+                        memory.saveMessage(selected.id, AgentMessage(fromUser = false, text = reply, assignedAgentIds = routed))
                         routed.forEach { id -> memory.saveTask(AgentTask(title = text.take(80), description = text, agentId = id)) }
-                        messages = messages + ChatMessage(true, text) + ChatMessage(false, reply)
+                        messages = messages + ChatMessage(true, text) + ChatMessage(false, reply, routed)
                         prompt = ""
                     }
                 })
@@ -412,7 +412,7 @@ private fun ProfileCapability(label: String, value: String) {
 }
 
 @Composable
-private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun ChatScreen(agent: Agent, agents: List<Agent>, messages: List<ChatMessage>, onBack: () -> Unit, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(Night)) {
         val context = LocalContext.current
         Row(Modifier.fillMaxWidth().background(Color(0xFF1B1226)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -440,9 +440,36 @@ private fun ChatScreen(agent: Agent, messages: List<ChatMessage>, onBack: () -> 
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(messages) { message ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.fromUser) Alignment.End else Alignment.Start) {
                         Text(message.text, color = Color.White, fontSize = 13.sp, modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp))
                             .background(if (message.fromUser) Color(0xFF56327A) else Panel).padding(14.dp))
+                        if (!message.fromUser && message.assignedAgentIds.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF21172D)).border(1.dp, Color(0x665D3A79), RoundedCornerShape(18.dp)).padding(13.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.AccountTree, null, tint = Pink, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(7.dp))
+                                    Text("МАРШРУТ ПОРУЧЕНИЯ", color = Pink, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                                }
+                                Spacer(Modifier.height(9.dp))
+                                message.assignedAgentIds.forEach { id ->
+                                    val assigned = agents.firstOrNull { it.id == id }
+                                    if (assigned != null) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                                            AvatarTile(assigned, 34)
+                                            Spacer(Modifier.width(9.dp))
+                                            Column {
+                                                Text(assigned.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                Text(assigned.role, color = Muted, fontSize = 10.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                                Text("Назначение выполнено локальным маршрутизатором. Генерация результата ещё не подключена.",
+                                    color = Muted, fontSize = 9.sp, lineHeight = 13.sp, modifier = Modifier.padding(top = 7.dp))
+                            }
+                        }
                     }
                 }
                 item {
