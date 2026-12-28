@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -173,7 +176,7 @@ private fun AgentTeamApp(agentPresence: AgentPresence, onPresenceChange: (AgentP
                         }
                     }
                 )
-                else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" }, { screen = "backend" })
+                else -> HomeScreen(agents, selected, { selected = it; screen = "profile" }, { selected = it }, { selected = agents.first(); screen = "chat" }, { screen = "tasks" }, { screen = "backend" })
             }
             if (screen == "chat") {
                 PromptBar(prompt, { prompt = it }, agentPresence == AgentPresence.LISTENING, {
@@ -251,7 +254,7 @@ private fun launchRussianSpeech(launcher: androidx.activity.result.ActivityResul
 }
 
 @Composable
-private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) -> Unit, onDirector: () -> Unit, onTasks: () -> Unit, onSettings: () -> Unit) {
+private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) -> Unit, onAgentFocus: (Agent) -> Unit, onDirector: () -> Unit, onTasks: () -> Unit, onSettings: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 22.dp)) {
         item { HeroHeader(selected, onSettings) }
         item {
@@ -282,11 +285,7 @@ private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) ->
                 letterSpacing = 1.8.sp, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 10.dp))
         }
         item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(agents) { agent ->
-                    AgentCard(agent, Modifier.width(270.dp), selected.id == agent.id) { onAgent(agent) }
-                }
-            }
+            AgentCarousel(agents = agents, selected = selected, onFocus = onAgentFocus, onOpen = onAgent)
         }
         item {
             Row(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(20.dp))
@@ -302,6 +301,73 @@ private fun HomeScreen(agents: List<Agent>, selected: Agent, onAgent: (Agent) ->
             }
         }
         item { Text("ПЕРВЫЙ ЭТАП • ИНТЕРФЕЙС И ГОЛОСОВОЙ ВВОД", color = Color(0xFF8D7D9E), fontSize = 9.sp, letterSpacing = 1.2.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+    }
+}
+
+
+@Composable
+private fun AgentCarousel(
+    agents: List<Agent>,
+    selected: Agent,
+    onFocus: (Agent) -> Unit,
+    onOpen: (Agent) -> Unit
+) {
+    val initialPage = agents.indexOfFirst { it.id == selected.id }.coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { agents.size })
+
+    LaunchedEffect(selected.id) {
+        val target = agents.indexOfFirst { it.id == selected.id }
+        if (target >= 0 && target != pagerState.currentPage) pagerState.animateScrollToPage(target)
+    }
+    LaunchedEffect(pagerState.currentPage) {
+        agents.getOrNull(pagerState.currentPage)?.let(onFocus)
+    }
+
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 38.dp),
+            pageSpacing = 12.dp,
+            modifier = Modifier.fillMaxWidth().height(438.dp)
+        ) { page ->
+            val agent = agents[page]
+            val distance = kotlin.math.abs(
+                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            ).coerceIn(0f, 1f)
+            AgentCard(
+                agent = agent,
+                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                    val direction = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    rotationY = direction * 24f
+                    val scale = 1f - (distance * 0.13f)
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 1f - (distance * 0.22f)
+                    cameraDistance = 22f * density
+                    shadowElevation = (1f - distance) * 26f
+                },
+                active = selected.id == agent.id,
+                onClick = { onOpen(agent) }
+            )
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            agents.forEachIndexed { index, agent ->
+                val active = pagerState.currentPage == index
+                Box(
+                    Modifier.padding(horizontal = 3.dp)
+                        .width(if (active) 22.dp else 6.dp)
+                        .height(6.dp).clip(CircleShape)
+                        .background(if (active) agent.tint else Color(0xFF594A68))
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            "СВАЙП ВЛЕВО И ВПРАВО • НАЖМИ, ЧТОБЫ ОТКРЫТЬ КАБИНЕТ",
+            color = Muted, fontSize = 9.sp, letterSpacing = 0.7.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp)
+        )
     }
 }
 
